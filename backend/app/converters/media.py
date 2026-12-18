@@ -1,14 +1,21 @@
+import json
 import logging
 from pathlib import Path
 
 from app.errors import ConversionError
 from app.registry import ConvertFn, route
-from app.tools import run
+from app.tools import ToolTimeoutError, run
 
 log = logging.getLogger(__name__)
 
 MAX_MEDIA_BYTES = 500 * 1024 * 1024
-MAX_GIF_SECONDS = 120  # the palette filters buffer the whole clip in memory
+MAX_GIF_SECONDS = 60
+MAX_GIF_FPS = 15
+MAX_GIF_WIDTH = 800
+GIF_MEMORY_BUDGET = 512 * 1024 * 1024  # the palette split filter buffers every frame (4 bytes/pixel)
+MAX_SIDE = 8192
+MAX_PIXELS = 33_000_000
+MAX_ALLOC = str(1024 * 1024 * 1024)
 FFMPEG_THREADS = "2"
 
 _TOO_BIG = "This file is too large to convert."
@@ -55,10 +62,12 @@ def _ffmpeg(src: Path, src_fmt: str, dst: Path, *args: str) -> None:
     """`args` are the output options; the input is pinned to a local file of a known format."""
     run([
         "ffmpeg", "-y", "-nostdin", "-hide_banner", "-loglevel", "error",
-        "-threads", FFMPEG_THREADS,
-        "-protocol_whitelist", "file,pipe",
+        "-threads", FFMPEG_THREADS, "-max_alloc", MAX_ALLOC,
+        "-protocol_whitelist", "file",
         "-f", _DEMUXER[src_fmt], "-i", f"file:{src.resolve()}",
         *args,
+        "-threads", FFMPEG_THREADS, "-filter_threads", FFMPEG_THREADS,
+        "-filter_complex_threads", FFMPEG_THREADS,
         "-f", _MUXER[dst.suffix.lstrip(".")], f"file:{dst.resolve()}",
     ])
 
@@ -111,10 +120,13 @@ for _s in _AUDIO + _VIDEO:
 def _video_to_video(src_fmt: str, dst_fmt: str) -> ConvertFn:
     @_guard
     def convert(src: Path, dst: Path, options: dict) -> list[str]:
+        _probe(src, src_fmt)
         base = ["-map", "0:v:0", "-map", "0:a?", "-map_metadata", "0"]
         try:
             _ffmpeg(src, src_fmt, dst, *base, "-c", "copy")  # no quality loss when streams fit the container
             return []
+        except ToolTimeoutError:
+            raise  # a retry would double the wall time
         except ConversionError:
             dst.unlink(missing_ok=True)
         _ffmpeg(src, src_fmt, dst, *base, "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
@@ -131,33 +143,55 @@ for _s in _VIDEO:
             route(_s, _d)(_video_to_video(_s, _d))
 
 
-def _duration(src: Path, src_fmt: str) -> float | None:
+def _probe(src: Path, src_fmt: str) -> tuple[int, int, float | None]:
+    """Width, height and (if known) duration of the first video stream; rejects hostile dimensions."""
+    out = run([
+        "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-f", _DEMUXER[src_fmt],
+        "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration",
+        "-of", "json", f"file:{src.resolve()}",
+    ]).stdout
     try:
-        out = run([
-            "ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe", "-f", _DEMUXER[src_fmt],
-            "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1",
-            f"file:{src.resolve()}",
-        ]).stdout
-        return float(out.strip())
-    except (ConversionError, ValueError, AttributeError):
-        return None
+        info = json.loads(out)
+        stream = info["streams"][0]
+        width, height = int(stream["width"]), int(stream["height"])
+    except (KeyError, IndexError, ValueError, TypeError):
+        log.warning("ffprobe found no usable video stream")
+        raise ConversionError("This file has no video to convert.") from None
+    if not (0 < width <= MAX_SIDE and 0 < height <= MAX_SIDE and width * height <= MAX_PIXELS):
+        log.warning("video dimensions rejected: %sx%s", width, height)
+        raise ConversionError("This video has dimensions that are too large to convert.")
+    try:
+        length = float(info["format"]["duration"])
+        if length != length or length < 0:
+            length = None
+    except (KeyError, ValueError, TypeError):
+        length = None
+    return width, height, length
+
+
+def gif_seconds(fps: int, width: int) -> int:
+    """Clip length that keeps the buffered frames (width x width box, 4 bytes/pixel) inside the budget."""
+    return max(1, min(MAX_GIF_SECONDS, GIF_MEMORY_BUDGET // (fps * width * width * 4)))
 
 
 def _video_to_gif(src_fmt: str) -> ConvertFn:
     @_guard
     def convert(src: Path, dst: Path, options: dict) -> list[str]:
-        fps = _int_option(options, "fps", 12, 1, 30)
-        width = _int_option(options, "width", 480, 16, 1920)
+        fps = _int_option(options, "fps", 12, 1, MAX_GIF_FPS)
+        width = _int_option(options, "width", 480, 16, MAX_GIF_WIDTH)
+        src_w, _src_h, length = _probe(src, src_fmt)
+        width = min(width, src_w)  # never upscale
+        seconds = gif_seconds(fps, width)
         graph = (
-            f"fps={fps},scale={width}:-2:flags=lanczos,split[s0][s1];"
-            "[s0]palettegen[p];[s1][p]paletteuse"
+            f"fps={fps},scale={width}:{width}:force_original_aspect_ratio=decrease:flags=lanczos,"
+            "scale=trunc(iw/2)*2:trunc(ih/2)*2,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse"
         )
-        _ffmpeg(src, src_fmt, dst, "-t", str(MAX_GIF_SECONDS), "-map", "0:v:0", "-vf", graph, "-an",
-                "-loop", "0")
+        _ffmpeg(src, src_fmt, dst, "-t", str(seconds), "-map", "0:v:0", "-vf", graph, "-an", "-loop", "0")
         warnings = ["GIF is limited to 256 colours and has no sound."]
-        length = _duration(src, src_fmt)
-        if length is not None and length > MAX_GIF_SECONDS:
-            warnings.append(f"Only the first {MAX_GIF_SECONDS} seconds were converted to GIF.")
+        if length is None:
+            warnings.append(f"The video length is unknown, so only the first {seconds} seconds were kept if it is longer.")
+        elif length > seconds:
+            warnings.append(f"Only the first {seconds} seconds were converted to GIF.")
         return warnings
 
     return convert
@@ -170,6 +204,7 @@ for _s in _VIDEO:
 @route("gif", "mp4")
 @_guard
 def gif_to_mp4(src: Path, dst: Path, options: dict) -> list[str]:
+    _probe(src, "gif")
     _ffmpeg(src, "gif", dst, "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", "libx264",
-            "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart")
+            "-crf", "18", "-pix_fmt", "yuv420p", "-fps_mode", "vfr", "-movflags", "+faststart")
     return []

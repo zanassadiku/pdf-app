@@ -12,6 +12,10 @@ from app.errors import ConversionError
 log = logging.getLogger(__name__)
 
 
+class ToolTimeoutError(ConversionError):
+    """A tool ran past its time limit."""
+
+
 def _kill_tree(proc: subprocess.Popen) -> None:
     try:
         if os.name == "posix":
@@ -53,7 +57,7 @@ def run(cmd: list[str], timeout: int | None = None) -> subprocess.CompletedProce
             proc.communicate(timeout=10)
         except Exception:  # noqa: BLE001
             pass
-        raise ConversionError(f"{cmd[0]} timed out after {timeout}s") from exc
+        raise ToolTimeoutError(f"{cmd[0]} timed out after {timeout}s") from exc
     if proc.returncode != 0:
         log.warning("%s exited with %s: %s", cmd[0], proc.returncode, (stderr or "").strip()[-500:])
         raise ConversionError(f"{cmd[0]} failed to convert this file.")
