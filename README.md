@@ -47,6 +47,7 @@ The bundled `web` service (`web/nginx.conf`) is the proxy: it serves the web app
 - **Upload size:** the limit lives in `web/nginx.conf` (`client_max_body_size`) and must match `CONVERTER_MAX_UPLOAD_MB` (default 200): x 1 MiB + a few KB for multipart overhead (209723392). Keep the two in sync.
 - **Timeouts:** client body/send/read/connect timeouts are set in `web/nginx.conf`. Do not leave nginx defaults of "unlimited" on uploads.
 - **Client IP / rate limiting:** the API rate-limits on the peer address. uvicorn runs with `--proxy-headers --forwarded-allow-ips=$TRUSTED_PROXY_IPS`; the default is the `web` container's fixed address `172.30.0.10` on the `backend` network (subnet `172.30.0.0/24`). **Never use `*`:** any client could then spoof `X-Forwarded-For` and bypass the limit. nginx overwrites `X-Forwarded-For` with `$remote_addr` rather than appending.
+- **Docker Desktop (Windows/Mac):** every client appears as the NAT gateway address, so all clients share one rate-limit key. Linux hosts are unaffected.
 - **Server-sent events** (`/api/jobs/<id>/events`): `proxy_buffering off`, HTTP/1.1, a read timeout above `CONVERTER_SSE_MAX_SECONDS` (300), and at most 5 concurrent streams per client IP (`limit_conn`).
 
 Design: `docs/superpowers/specs/`. Plans: `docs/superpowers/plans/`.
