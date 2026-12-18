@@ -1,12 +1,12 @@
-import asyncio
 import json
 import logging
 import re
 import shutil
+import time
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, UploadFile
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, StreamingResponse
 from redis import Redis
@@ -14,6 +14,7 @@ from redis import Redis
 from app import jobs, pipeline, registry
 from app.config import Settings, get_settings
 from app.deps import get_enqueue, get_redis, rate_limit
+from app.converters.media import MAX_GIF_FPS, MAX_GIF_WIDTH
 from app.formats import ALIASES, FORMATS, detect_format
 
 log = logging.getLogger(__name__)
@@ -28,21 +29,45 @@ CHUNK = 1024 * 1024
 _BITRATE_RE = re.compile(r"^\d{2,3}k$")
 
 
+_INT_STR_RE = re.compile(r"[0-9]{1,9}")
+_FLOAT_STR_RE = re.compile(r"[0-9]{1,9}(\.[0-9]{1,9})?")
+
+
 def _to_int(v):
-    if isinstance(v, bool) or isinstance(v, (dict, list)) or v is None:
+    if isinstance(v, str):
+        if not _INT_STR_RE.fullmatch(v.strip()):  # ASCII digits only: no "1_000", no unicode digits
+            raise ValueError
+        return int(v)
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
         raise ValueError
     if isinstance(v, float) and not v.is_integer():
+        raise ValueError
+    if abs(v) > 10**9:
         raise ValueError
     return int(v)
 
 
 def _to_float(v):
-    if isinstance(v, bool) or isinstance(v, (dict, list)) or v is None:
+    if isinstance(v, str):
+        if not _FLOAT_STR_RE.fullmatch(v.strip()):
+            raise ValueError
+        return float(v)
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
         raise ValueError
     f = float(v)
-    if f != f or f in (float("inf"), float("-inf")):
+    if f != f or abs(f) > 10**9:
         raise ValueError
     return f
+
+
+def _ranged(parser, low, high):
+    def parse(v):
+        n = parser(v)
+        if not low <= n <= high:
+            raise ValueError
+        return n
+
+    return parse
 
 
 def _to_bool(v):
@@ -62,21 +87,23 @@ def _to_bitrate(v):
 
 
 OPTION_PARSERS = {
-    "quality": _to_int,
-    "fps": _to_int,
-    "width": _to_int,
-    "page": _to_int,
-    "dpi": _to_int,
-    "scale": _to_float,
+    "quality": _ranged(_to_int, 1, 100),
+    "fps": _ranged(_to_int, 1, MAX_GIF_FPS),
+    "width": _ranged(_to_int, 16, MAX_GIF_WIDTH),
+    "page": _ranged(_to_int, 1, 100_000),
+    "dpi": _ranged(_to_int, 1, 1_000_000),
+    "scale": _ranged(_to_float, 1e-6, 8.0),
     "lossless": _to_bool,
     "bitrate": _to_bitrate,
 }
 
 
 def parse_options(raw: str) -> dict:
+    if len(raw.encode("utf-8", "replace")) > jobs.MAX_OPTIONS_BYTES:
+        raise HTTPException(status_code=400, detail="Those options are too large.")
     try:
         data = json.loads(raw)
-    except (json.JSONDecodeError, RecursionError):
+    except (ValueError, RecursionError):  # ValueError covers JSONDecodeError and huge-int conversion
         data = None
     if not isinstance(data, dict):
         raise HTTPException(status_code=400, detail="options must be a JSON object.")
@@ -136,8 +163,7 @@ def formats() -> dict:
 
 
 @router.post("/jobs", status_code=202, dependencies=[Depends(rate_limit)])
-async def create_job(
-    request: Request,
+def create_job(
     file: UploadFile,
     target: Annotated[str, Form()],
     options: Annotated[str, Form()] = "{}",
@@ -145,7 +171,6 @@ async def create_job(
     r: Redis = Depends(get_redis),
     enqueue=Depends(get_enqueue),
 ) -> dict:
-    too_large = HTTPException(status_code=413, detail=f"File is larger than the {settings.max_upload_mb} MB limit.")
     target = ALIASES.get(target.lower(), target.lower())
     if target not in FORMATS:
         raise HTTPException(status_code=400, detail="Unknown target format.")
@@ -156,10 +181,12 @@ async def create_job(
     try:
         size = 0
         with staging.open("wb") as out:
-            while chunk := await file.read(CHUNK):
+            while chunk := file.file.read(CHUNK):
                 size += len(chunk)
                 if size > settings.max_upload_bytes:
-                    raise too_large
+                    raise HTTPException(
+                        status_code=413, detail=f"File is larger than the {settings.max_upload_mb} MB limit."
+                    )
                 out.write(chunk)
         src_fmt = detect_format(staging, file.filename or "")
         if src_fmt is None:
@@ -198,11 +225,20 @@ def job_status(job_id: JobId, r: Redis = Depends(get_redis)) -> dict:
 
 
 @router.get("/jobs/{job_id}/events")
-async def job_events(job_id: JobId, r: Redis = Depends(get_redis)) -> StreamingResponse:
-    async def stream():
+def job_events(
+    job_id: JobId, r: Redis = Depends(get_redis), settings: Settings = Depends(get_settings)
+) -> StreamingResponse:
+    # Sync generator: Starlette iterates it in a threadpool, so blocking Redis calls never stall the event loop.
+    def stream():
         last = None
+        deadline = time.monotonic() + settings.sse_max_seconds
         while True:
-            job = jobs.get_job(r, job_id)
+            try:
+                job = jobs.get_job(r, job_id)
+            except Exception:
+                log.exception("event stream store error")
+                yield "event: error\ndata: {}\n\n"
+                return
             if job is None:
                 yield "event: gone\ndata: {}\n\n"
                 return
@@ -212,7 +248,10 @@ async def job_events(job_id: JobId, r: Redis = Depends(get_redis)) -> StreamingR
                 last = payload
             if job["status"] in ("done", "failed"):
                 return
-            await asyncio.sleep(0.5)
+            if time.monotonic() >= deadline:
+                yield "event: reconnect\ndata: {}\n\n"  # client should reconnect or poll GET /api/jobs/{id}
+                return
+            time.sleep(0.5)
 
     return StreamingResponse(
         stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}

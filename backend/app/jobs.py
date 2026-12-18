@@ -34,7 +34,12 @@ def make_redis(settings: Settings) -> Redis:
 
     A client returning bytes makes every record look corrupt (get_job -> None, warning logged).
     """
-    return redis.Redis.from_url(settings.redis_url, decode_responses=True)
+    return redis.Redis.from_url(
+        settings.redis_url,
+        decode_responses=True,
+        socket_timeout=settings.redis_timeout_seconds,
+        socket_connect_timeout=settings.redis_timeout_seconds,
+    )
 
 
 def _key(job_id: str) -> str:

@@ -184,3 +184,33 @@ def test_enqueue_failure_cleans_up(make_client, settings, redis_client):
     assert r.status_code == 503 and "/secret" not in r.text
     assert list(settings.data_dir.iterdir()) == []
     assert redis_client.keys("job:*") == []
+
+
+def test_events_stream_has_max_lifetime(make_client, settings, monkeypatch):
+    settings.sse_max_seconds = 0
+    client = make_client(run_inline=False)
+    job_id = post(client).json()["job_id"]
+    r = client.get(f"/api/jobs/{job_id}/events")
+    assert "event: reconnect" in r.text
+
+
+def test_huge_int_options_is_400(make_client):
+    client = make_client()
+    form = {"target": "json", "options": '{"quality": ' + "9" * 5000 + "}"}
+    assert client.post("/api/jobs", files={"file": ("t.csv", b"a\n1\n")}, data=form).status_code == 400
+    form["options"] = "[" + "9" * 4400 + "]"
+    assert client.post("/api/jobs", files={"file": ("t.csv", b"a\n1\n")}, data=form).status_code == 400
+
+
+def test_oversized_options_rejected_before_upload(make_client, settings):
+    client = make_client()
+    r = post(client, options={"bitrate": "1" * 5000})
+    assert r.status_code == 400
+    assert not settings.data_dir.exists() or list(settings.data_dir.iterdir()) == []
+
+
+def test_string_int_options_are_strict(make_client):
+    client = make_client()
+    for bad in ("1_000", "\u0661\u0662", "-5", " ", "0", "101"):
+        assert post(client, options={"quality": bad}).status_code == 400, bad
+    assert post(client, options={"quality": "80"}).status_code == 202
