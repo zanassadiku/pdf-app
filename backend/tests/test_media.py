@@ -297,6 +297,7 @@ def test_gif_never_upscales_and_cuts_by_budget(tmp_path, monkeypatch):
     assert "scale=100:100" in cmd[cmd.index("-vf") + 1]
     assert any("length is unknown" in w for w in r.warnings)
     assert cmd[cmd.index("-t") + 1] == str(media.gif_seconds(12, 100))
+    assert cmd.count("-t") == 1 and cmd.index("-t") < cmd.index("-i")  # input option
 
 
 def test_threads_are_bounded_on_output_too(tmp_path, monkeypatch):

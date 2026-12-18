@@ -58,13 +58,13 @@ def _guard(fn: ConvertFn) -> ConvertFn:
     return wrapper
 
 
-def _ffmpeg(src: Path, src_fmt: str, dst: Path, *args: str) -> None:
-    """`args` are the output options; the input is pinned to a local file of a known format."""
+def _ffmpeg(src: Path, src_fmt: str, dst: Path, *args: str, input_args: tuple[str, ...] = ()) -> None:
+    """`args` are the output options, `input_args` apply to the input (e.g. -t stops reading early); the input is pinned to a local file of a known format."""
     run([
         "ffmpeg", "-y", "-nostdin", "-hide_banner", "-loglevel", "error",
         "-threads", FFMPEG_THREADS, "-max_alloc", MAX_ALLOC,
         "-protocol_whitelist", "file",
-        "-f", _DEMUXER[src_fmt], "-i", f"file:{src.resolve()}",
+        *input_args, "-f", _DEMUXER[src_fmt], "-i", f"file:{src.resolve()}",
         *args,
         "-threads", FFMPEG_THREADS, "-filter_threads", FFMPEG_THREADS,
         "-filter_complex_threads", FFMPEG_THREADS,
@@ -186,7 +186,8 @@ def _video_to_gif(src_fmt: str) -> ConvertFn:
             f"fps={fps},scale={width}:{width}:force_original_aspect_ratio=decrease:flags=lanczos,"
             "scale=trunc(iw/2)*2:trunc(ih/2)*2,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse"
         )
-        _ffmpeg(src, src_fmt, dst, "-t", str(seconds), "-map", "0:v:0", "-vf", graph, "-an", "-loop", "0")
+        _ffmpeg(src, src_fmt, dst, "-map", "0:v:0", "-vf", graph, "-an", "-loop", "0",
+                input_args=("-t", str(seconds)))  # input option: stop reading at the limit
         warnings = ["GIF is limited to 256 colours and has no sound."]
         if length is None:
             warnings.append(f"The video length is unknown, so only the first {seconds} seconds were kept if it is longer.")
@@ -203,6 +204,7 @@ for _s in _VIDEO:
 
 @route("gif", "mp4")
 @_guard
+# NOTE: "-fps_mode" below requires ffmpeg >= 5.1 (Debian bookworm ships 5.1+).
 def gif_to_mp4(src: Path, dst: Path, options: dict) -> list[str]:
     _probe(src, "gif")
     _ffmpeg(src, "gif", dst, "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", "libx264",
