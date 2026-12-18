@@ -1,6 +1,7 @@
 import base64
 import functools
 import logging
+import math
 import re
 import shutil
 import tempfile
@@ -132,6 +133,8 @@ def _to_8bit(im: Image.Image) -> Image.Image:
     if im.mode.startswith("I;16"):
         return im.convert("I").point(lambda v: v * (1 / 256)).convert("L")
     low, high = im.getextrema()
+    if not (math.isfinite(low) and math.isfinite(high)):
+        return Image.new("L", im.size, 0)  # NaN/inf-only data has no meaningful scale
     span = (high - low) or 1
     return im.point(lambda v: (v - low) * (255 / span)).convert("L")
 
@@ -164,6 +167,8 @@ def _raster(src_fmt: str, dst_fmt: str) -> ConvertFn:
             im.load()
             exif = im.getexif()
 
+            if im.mode in ("I;16B", "I;16L", "I;16N"):
+                im = im.convert("I").convert("I;16")
             if im.mode in _HIGH_DEPTH:
                 keep = (im.mode.startswith("I;16") and dst_fmt in ("png", "tiff")) or (
                     im.mode in ("I", "F") and dst_fmt == "tiff"
@@ -278,7 +283,7 @@ for _s in _RASTER:
 _NO_SIZE = "This SVG has no readable size, so it cannot be converted."
 _LENGTH = re.compile(r"^\s*([0-9]*\.?[0-9]+(?:[eE][-+]?[0-9]+)?)\s*(px|pt|pc|in|mm|cm|em|ex|%)?\s*$")
 _PX_PER_UNIT = {"": 1.0, "px": 1.0, "pt": 4 / 3, "pc": 16.0, "in": 96.0, "mm": 96 / 25.4, "cm": 96 / 2.54,
-                "em": 16.0, "ex": 8.0}
+                }
 
 
 class _RootFound(Exception):
@@ -336,8 +341,15 @@ def _svg_pixels(src: Path) -> float:
         if vb and not (vb[0] > 0 and vb[1] > 0):
             vb = None
     dims: dict[str, float] = {}
+    # librsvg resolves em/ex from font-size and CSS can restyle the root, so none of that is trusted.
+    if "font-size" in attrs or "style" in attrs:
+        raise ConversionError(_NO_SIZE)
     for key in ("width", "height"):
         parsed = _length(attrs.get(key))
+        if parsed and parsed[1] in ("em", "ex"):
+            raise ConversionError(_NO_SIZE)
+        if parsed and parsed[1] == "%" and parsed[0] > 100:
+            raise ConversionError(_NO_SIZE)
         if parsed and parsed[1] != "%":
             dims[key] = parsed[0] * _PX_PER_UNIT[parsed[1]]
     if len(dims) == 2:
@@ -406,11 +418,12 @@ def _page_size_re(page: int) -> re.Pattern:
 def pdf_to_png(src: Path, dst: Path, options: dict) -> list[str]:
     page = _int_option(options, "page", 1, 1, 100_000)
     dpi = min(_int_option(options, "dpi", 200, 1, 1_000_000), MAX_DPI)
-    info = run(["pdfinfo", "-f", str(page), "-l", str(page), str(src)]).stdout
-    match = re.search(r"^Pages:\s+(\d+)", info, re.MULTILINE)
+    # Plain pdfinfo first: with -f/-l beyond the page count poppler exits non-zero.
+    match = re.search(r"^Pages:\s+(\d+)", run(["pdfinfo", str(src)]).stdout, re.MULTILINE)
     pages = int(match.group(1)) if match else 1
     if not 1 <= page <= pages:
         raise ConversionError(f"Page {page} does not exist (the document has {pages} pages).")
+    info = run(["pdfinfo", "-f", str(page), "-l", str(page), str(src)]).stdout
     size = _page_size_re(page).search(info)
     if not size:
         log.warning("pdfinfo reported no size for page %s", page)

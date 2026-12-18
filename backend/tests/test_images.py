@@ -334,10 +334,13 @@ def pdf_fake(monkeypatch, pages=3, w=612, h=792, write=True, calls=None, sizes=N
         if calls is not None:
             calls.append(cmd)
         if cmd[0] == "pdfinfo":
+            if "-f" not in cmd:
+                return subprocess.CompletedProcess(cmd, 0, f"Pages:           {pages}\n", "")
             n = int(cmd[cmd.index("-f") + 1])
+            if n > pages:  # real poppler: "Wrong page range given" and a non-zero exit
+                raise errors.ConversionError("pdfinfo failed to convert this file.")
             pw, ph = sizes.get(n, (w, h))
-            line = f"Page {n:>4} size:      {pw} x {ph} pts\n" if n <= pages else ""
-            return subprocess.CompletedProcess(cmd, 0, PDFINFO.format(pages=pages, sizes=line), "")
+            return subprocess.CompletedProcess(cmd, 0, f"Pages:           {pages}\nPage {n:>4} size:      {pw} x {ph} pts\n", "")
         if write:
             Path(cmd[-1] + ".png").write_bytes(b"png")
         return subprocess.CompletedProcess(cmd, 0, "", "")
@@ -410,7 +413,6 @@ SVG_NS = 'xmlns="http://www.w3.org/2000/svg"'
     f'<svg {SVG_NS} stroke-width="1" width="100000" height="100000">',   # prefixed/other attrs ignored
     f'<svg {SVG_NS} width="1000in" height="1000in">',
     f'<svg {SVG_NS} width="100000mm" height="100000mm">',
-    f'<svg {SVG_NS} width="10000em" height="10000em">',
     f'<svg {SVG_NS} width="100%" height="100%" viewBox="0 0 100000 100000">',
     f'<svg {SVG_NS} data-x="a>b" width="100000" height="100000">',       # '>' inside an attribute
     f'<svg {SVG_NS} width="100000" viewBox="0 0 10 10">',                # aspect ratio from viewBox
@@ -609,3 +611,68 @@ def test_unexpected_exception_is_logged_and_hidden(tmp_path, monkeypatch, caplog
         err = raises(src, "png", "jpg", tmp_path, match="could not be converted")
     assert "secret" not in str(err)
     assert any("secret /srv/x" in r.getMessage() and r.levelname == "WARNING" for r in caplog.records)
+
+
+def test_pdf_out_of_range_page_gets_friendly_error_before_sized_pdfinfo(tmp_path, monkeypatch):
+    calls = []
+    pdf_fake(monkeypatch, pages=2, calls=calls)
+    src = tmp_path / "in.pdf"
+    src.write_bytes(b"%PDF")
+    raises(src, "pdf", "png", tmp_path, {"page": 5}, match=r"Page 5 does not exist \(the document has 2 pages\)")
+    assert all("-f" not in c for c in calls)  # the ranged pdfinfo (which would fail) was never run
+    assert convert(src, "pdf", "png", tmp_path / "ok", {"page": 2}).path.exists()
+
+
+@pytest.mark.parametrize("root", [
+    f'<svg {SVG_NS} width="10em" height="10em">',
+    f'<svg {SVG_NS} width="10ex" height="10">',
+    f'<svg {SVG_NS} font-size="9999" width="10em" height="1">',
+    f'<svg {SVG_NS} font-size="9999" width="10" height="10">',
+    f'<svg {SVG_NS} style="font-size:9999px" width="10" height="10">',
+    f'<svg {SVG_NS} width="5000%" height="100%" viewBox="0 0 10 10">',
+    f'<svg {SVG_NS} width="100%" height="101%" viewBox="0 0 10 10">',
+])
+def test_svg_em_ex_style_and_big_percent_refused(tmp_path, monkeypatch, root):
+    fake_run(monkeypatch, lambda *a, **k: pytest.fail("must not render"))
+    src = tmp_path / "in.svg"
+    src.write_text(root + "</svg>")
+    raises(src, "svg", "png", tmp_path, match="no readable size")
+
+
+def test_svg_percent_up_to_100_falls_back_to_viewbox(tmp_path, monkeypatch):
+    def handler(cmd, timeout=None):
+        Path(cmd[cmd.index("-o") + 1]).write_bytes(b"x")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    fake_run(monkeypatch, handler)
+    src = tmp_path / "in.svg"
+    src.write_text(f'<svg {SVG_NS} width="100%" height="50%" viewBox="0 0 10 10"></svg>')
+    assert convert(src, "svg", "png", tmp_path).path.exists()
+
+
+@pytest.mark.parametrize("mode", ["I;16B", "I;16L"])
+def test_other_16_bit_byte_orders_are_kept_for_png(tmp_path, mode):
+    im = Image.new(mode, (4, 4), 300)
+    src = tmp_path / "in.tiff"
+    im.save(src)
+    r = pipeline.convert_file(src, "tiff", "png", tmp_path / "o")
+    with Image.open(r.path) as out:
+        assert out.mode.startswith("I;16") and out.getpixel((0, 0)) == 300
+    assert not any("Bit depth" in w for w in r.warnings)
+
+
+def test_normalising_byte_order_direct():
+    from app.converters.images import _to_8bit
+
+    assert _to_8bit(Image.new("I;16B", (1, 1), 65280)).getpixel((0, 0)) == 255
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_non_finite_float_image_does_not_crash(tmp_path, value):
+    f = Image.new("F", (4, 4), value)
+    src = tmp_path / "f.tiff"
+    f.save(src)
+    r = convert(src, "tiff", "jpg", tmp_path)
+    assert "Bit depth reduced to 8-bit." in r.warnings
+    with Image.open(r.path) as im:
+        assert im.size == (4, 4)
