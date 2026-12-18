@@ -57,7 +57,8 @@ def test_mp4_to_mkv_remuxes_without_reencoding(tmp_path):
            "-pix_fmt", "yuv420p", str(mp4))
     r = pipeline.convert_file(mp4, "mp4", "mkv", tmp_path / "mkv")
     assert probe(r.path)["streams"][0]["codec_name"] == "h264"
-    assert not any("re-encoded" in w for w in r.warnings)
+    from app.converters.media import _RECODE_WARNING
+    assert _RECODE_WARNING not in r.warnings
 
 
 @needs("ffmpeg")

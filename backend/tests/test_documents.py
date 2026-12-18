@@ -215,7 +215,7 @@ def test_image_drop_warning_follows_the_ast(tmp_path, monkeypatch, has_image, ds
     src = tmp_path / "in.txt"
     src.write_text("whatever", encoding="utf-8")
     w = registry.direct("md", dst_fmt)(src, tmp_path / "o.bin", {})
-    assert (w == ["Images linked from the file are not included."]) is has_image
+    assert (doc_mod.IMAGES_DROPPED in w) is has_image
 
 
 def test_no_image_warning_for_html_target(tmp_path, monkeypatch):
@@ -340,7 +340,7 @@ def test_pandoc_binary_targets_do_not_embed_local_images_or_meta_files(tmp_path,
     assert not any(n.lower().endswith((".png", ".jpg")) and not n.startswith("Thumbnails/") for n in names), names
     assert secret.read_bytes() not in blob
     assert b"CSS-LEAK-MARKER" not in blob
-    assert any("Images" in w for w in r.warnings)
+    assert doc_mod.IMAGES_DROPPED in r.warnings and doc_mod.RAW_DROPPED not in r.warnings
     assert not list(tmp_path.glob("out*.ast.json")) and not list((tmp_path / "out").glob("*.ast.json"))
 
 
@@ -409,3 +409,72 @@ def test_raw_html_media_is_not_embedded(tmp_path, monkeypatch, raw, dst_fmt):
     r = pipeline.convert_file(src, "md", dst_fmt, tmp_path / "out")
     _names, blob = _zip_names_and_bytes(r.path)
     assert secret.read_bytes() not in blob
+
+
+# --- I7: data: URI images survive, everything else still does not ---
+
+def _png_bytes(tmp_path):
+    p = tmp_path / "pix.png"
+    _png(p)
+    return p.read_bytes()
+
+
+@needs("pandoc")
+@pytest.mark.parametrize("dst_fmt", ["docx", "odt", "epub"])
+def test_data_uri_image_survives_but_file_refs_do_not(tmp_path, monkeypatch, dst_fmt):
+    import base64
+
+    png = _png_bytes(tmp_path)
+    secret = tmp_path / "secret.png"
+    secret.write_bytes(b"\x89PNG\r\n\x1a\nSECRETFILE" + b"\0" * 50)
+    monkeypatch.chdir(tmp_path)
+    b64 = base64.b64encode(png).decode()
+    src = tmp_path / "in.md"
+    src.write_text(f"![embedded](data:image/png;base64,{b64})\n\n![f](file://{secret})\n\n![r](secret.png)\n",
+                   encoding="utf-8")
+    r = pipeline.convert_file(src, "md", dst_fmt, tmp_path / "out")
+    names, blob = _zip_names_and_bytes(r.path)
+    assert png in blob  # the data: image was kept (pandoc decoded it, no file/network access)
+    assert b"SECRETFILE" not in blob
+    assert doc_mod.IMAGES_DROPPED in r.warnings  # the two file refs were dropped
+
+
+@needs("pandoc")
+@pytest.mark.parametrize("url", ["data:/etc/passwd", "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
+                                 "DATA:image/png;base64,AAAA", "data:image/png;base64,AA AA",
+                                 "data:image/png;base64,AAAA#../../secret.png", "data:text/plain,hello"])
+def test_malformed_or_unsafe_data_uris_are_dropped(tmp_path, monkeypatch, url):
+    import json
+
+    monkeypatch.chdir(tmp_path)
+    seen = []
+    real_run = doc_mod.run
+
+    def spy(cmd, *a, **k):
+        if cmd[cmd.index("-f") + 1] == "json":
+            seen.append(json.loads(Path(cmd[-1]).read_text(encoding="utf-8")))
+        return real_run(cmd, *a, **k)
+
+    monkeypatch.setattr(doc_mod, "run", spy)
+    src = tmp_path / "in.md"
+    src.write_text(f"![x]({url})\n", encoding="utf-8")
+    pipeline.convert_file(src, "md", "docx", tmp_path / "out")
+    assert not any(n.get("t") == "Image" for n in _walk(seen[0]))
+
+
+@needs("pandoc")
+def test_dropped_raw_markup_is_warned(tmp_path):
+    src = tmp_path / "in.md"
+    src.write_text('hello\n\n<video src="x.mp4"></video>\n', encoding="utf-8")
+    r = pipeline.convert_file(src, "md", "docx", tmp_path / "out")
+    assert doc_mod.RAW_DROPPED in r.warnings
+
+
+def test_pandoc_gets_a_heap_cap(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(doc_mod, "run", _fake_pandoc(seen))
+    src = tmp_path / "in.md"
+    src.write_text("x")
+    for dst in ("html", "docx"):
+        registry.direct("md", dst)(src, tmp_path / f"o.{dst}", {})
+    assert all("+RTS" in c and "-M1024m" in c for c in seen)

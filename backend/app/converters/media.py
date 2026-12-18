@@ -106,7 +106,7 @@ def _to_audio(src_fmt: str, dst_fmt: str) -> ConvertFn:
     def convert(src: Path, dst: Path, options: dict) -> list[str]:
         codec = _audio_codec_args(dst_fmt, options)
         _ffmpeg(src, src_fmt, dst, "-vn", "-map", "0:a:0", "-map_metadata", "0", *codec)
-        return ["MP3 is a lossy format, so some audio detail was discarded."] if dst_fmt == "mp3" else []
+        return []  # the lossy-format warning comes from fidelity.static_warnings
 
     return convert
 
@@ -188,7 +188,7 @@ def _video_to_gif(src_fmt: str) -> ConvertFn:
         )
         _ffmpeg(src, src_fmt, dst, "-map", "0:v:0", "-vf", graph, "-an", "-loop", "0",
                 input_args=("-t", str(seconds)))  # input option: stop reading at the limit
-        warnings = ["GIF is limited to 256 colours and has no sound."]
+        warnings: list[str] = []  # the 256-colour / no-sound note comes from fidelity.static_warnings
         if length is None:
             warnings.append(f"The video length is unknown, so only the first {seconds} seconds were kept if it is longer.")
         elif length > seconds:

@@ -191,7 +191,7 @@ def _raster(src_fmt: str, dst_fmt: str) -> ConvertFn:
                 if dst_fmt == "webp":
                     kwargs.update(lossless=lossless, quality=quality or (100 if lossless else 90))
                 else:
-                    kwargs.update(quality=-1 if lossless else (quality or 90))
+                    kwargs.update(quality=-1 if lossless else (quality or 90), chroma=444)  # 4:4:4 keeps colour detail
             elif dst_fmt == "tiff":
                 kwargs.update(compression="tiff_lzw")
             if len(exif) and dst_fmt in ("jpg", "png", "webp", "heic"):

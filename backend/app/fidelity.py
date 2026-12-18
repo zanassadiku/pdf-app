@@ -3,12 +3,19 @@ from app.formats import FORMATS
 _RASTER = {"png", "jpg", "webp", "tiff", "gif", "heic"}
 _VIDEO = {"mp4", "mkv", "mov"}
 _AUDIO = {"mp3", "wav", "flac"}
+# Routes through the two-stage (sanitised) pandoc pipeline; keep in sync with converters/documents.py.
+_PANDOC_SOURCES = {"md", "html", "docx", "odt", "epub"}
+_PANDOC_BINARY_TARGETS = {"docx", "odt", "epub"}
+_LIBREOFFICE_PAIRS = {("docx", "odt"), ("odt", "docx")}
 
 
 def static_warnings(src: str, dst: str) -> list[str]:
     s, d = FORMATS[src], FORMATS[dst]
     out: list[str] = []
-    if s.lossy and d.lossy:
+    if s.category == "video" and d.category == "video":
+        out.append("The video and audio are copied unchanged when the new container allows it; otherwise the "
+                   "video is re-encoded at very high quality (you will be told if that happened).")
+    elif s.lossy and d.lossy:
         out.append(
             f"{src.upper()} is already compressed; saving as {dst.upper()} re-encodes it and may reduce quality further."
         )
@@ -30,8 +37,11 @@ def static_warnings(src: str, dst: str) -> list[str]:
         out.append("Images inside the original document are not carried over.")
     if src in {"xlsx", "ods"} and dst == "csv":
         out.append("CSV holds one sheet of plain values: only the first sheet is kept, formulas become values and formatting is dropped.")
+    if dst in _PANDOC_BINARY_TARGETS and src in _PANDOC_SOURCES and (src, dst) not in _LIBREOFFICE_PAIRS:
+        out.append("Pictures in the original file are left out of the result (only pictures embedded as data: "
+                   "URLs are kept), and raw HTML/LaTeX markup is dropped.")
     if dst == "gif" and src in _VIDEO:
-        out.append("GIF has no audio and at most 256 colors per frame.")
+        out.append("GIF has no audio and at most 256 colours per frame.")
     if src in _VIDEO and dst in _AUDIO:
         out.append("Only the audio track is kept.")
     return out

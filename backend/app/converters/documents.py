@@ -65,10 +65,27 @@ _KEEP_META = {"title", "author", "date", "lang"}
 
 
 _RAW_TYPES = {"RawBlock", "RawInline"}
+# Only these images survive: the pixels are inside the URL itself, so pandoc decodes them with no
+# file or network access. Strictly validated here (no svg: pandoc would shell out to rsvg-convert).
+_DATA_URI_RE = re.compile(r"data:image/(?:png|jpe?g|gif|webp);base64,[A-Za-z0-9+/]+={0,2}")
+MAX_DATA_URI_CHARS = 20 * 1024 * 1024
+_RTS = ["+RTS", "-M1024m", "-RTS"]  # cap pandoc's heap (checked to work with pandoc 2.17)
+
+IMAGES_DROPPED = ("Pictures in the original file (embedded or linked) were left out of the result; "
+                  "only pictures embedded as data: URLs are kept.")
+RAW_DROPPED = "Raw HTML, LaTeX or other embedded markup in the original file was left out."
 
 
-def _strip_ast(node):
-    """Replace every Image with its alt text and drop every raw node, recursively.
+def _keep_image(item: dict) -> bool:
+    try:
+        url = item["c"][2][0]
+    except (KeyError, IndexError, TypeError):
+        return False
+    return isinstance(url, str) and len(url) <= MAX_DATA_URI_CHARS and _DATA_URI_RE.fullmatch(url) is not None
+
+
+def _strip_ast(node, stats: dict):
+    """Drop unsafe images (keep data: URI ones; others become their alt text) and every raw node.
 
     Raw nodes are dropped because the epub writer fetches/embeds files referenced from raw HTML
     (<img>, <video>, <audio> ...), verified against pandoc 2.17.
@@ -77,27 +94,33 @@ def _strip_ast(node):
         out = []
         for item in node:
             if isinstance(item, dict) and item.get("t") == "Image":
-                out.extend(_strip_ast(item["c"][1]))
+                if _keep_image(item):
+                    out.append({**item, "c": [item["c"][0], _strip_ast(item["c"][1], stats), item["c"][2]]})
+                else:
+                    stats["images"] = True
+                    out.extend(_strip_ast(item["c"][1], stats))
             elif isinstance(item, dict) and item.get("t") in _RAW_TYPES:
-                continue
+                stats["raw"] = True
             else:
-                out.append(_strip_ast(item))
+                out.append(_strip_ast(item, stats))
         return out
     if isinstance(node, dict):
-        return {k: _strip_ast(v) for k, v in node.items()}
+        return {k: _strip_ast(v, stats) for k, v in node.items()}
     return node
 
 
-def _sanitize_ast(ast_path: Path) -> bool:
-    """Sanitise the AST in place (blocks and kept metadata); return True if any image was removed."""
+def _sanitize_ast(ast_path: Path) -> dict:
+    """Sanitise the AST in place (blocks and kept metadata).
+
+    Returns {"images": bool, "raw": bool}: whether any image / raw node had to be removed.
+    """
+    stats = {"images": False, "raw": False}
     try:
-        raw = ast_path.read_text(encoding="utf-8")
-        had_images = re.search(r'"t"\s*:\s*"Image"', raw) is not None
-        ast = json.loads(raw)
-        ast["meta"] = {k: _strip_ast(v) for k, v in ast.get("meta", {}).items() if k in _KEEP_META}
-        ast["blocks"] = _strip_ast(ast["blocks"])
+        ast = json.loads(ast_path.read_text(encoding="utf-8"))
+        ast["meta"] = {k: _strip_ast(v, stats) for k, v in ast.get("meta", {}).items() if k in _KEEP_META}
+        ast["blocks"] = _strip_ast(ast["blocks"], stats)
         ast_path.write_text(json.dumps(ast), encoding="utf-8")
-        return had_images
+        return stats
     except (OSError, ValueError, KeyError, TypeError) as exc:
         log.warning("could not sanitise pandoc AST: %s", exc)
         raise ConversionError(_NO_OUTPUT) from exc
@@ -107,28 +130,31 @@ def _pandoc(src_fmt: str, dst_fmt: str) -> ConvertFn:
     def convert(src: Path, dst: Path, options: dict) -> list[str]:
         _check_input(src)
         # --sandbox: untrusted input must not make pandoc read local files or fetch URLs
-        dropped_images = False
+        stats = {"images": False, "raw": False}
         if dst_fmt in _BINARY_TARGETS:
             ast = dst.with_name(dst.name + ".ast.json")
             try:
-                run(["pandoc", "--sandbox", "-f", _PANDOC_NAMES[src_fmt], "-t", "json", "-o", str(ast), str(src)])
+                run(["pandoc", "--sandbox", *_RTS, "-f", _PANDOC_NAMES[src_fmt], "-t", "json", "-o", str(ast), str(src)])
                 _check_output(ast)
-                dropped_images = _sanitize_ast(ast)
-                run(["pandoc", "-f", "json", "-t", _PANDOC_NAMES[dst_fmt], "-o", str(dst), str(ast)])
+                stats = _sanitize_ast(ast)
+                run(["pandoc", *_RTS, "-f", "json", "-t", _PANDOC_NAMES[dst_fmt], "-o", str(dst), str(ast)])
             finally:
                 ast.unlink(missing_ok=True)
         else:
             cmd = [
-                "pandoc", "--sandbox", "-f", _PANDOC_NAMES[src_fmt], "-t", _PANDOC_NAMES[dst_fmt],
+                "pandoc", "--sandbox", *_RTS, "-f", _PANDOC_NAMES[src_fmt], "-t", _PANDOC_NAMES[dst_fmt],
                 "-o", str(dst), str(src),
             ]
             if dst_fmt == "html":
                 cmd.insert(1, "--standalone")
             run(cmd)
         _check_output(dst)
-        if dropped_images:
-            return ["Images linked from the file are not included."]
-        return []
+        out = []
+        if stats["images"]:
+            out.append(IMAGES_DROPPED)
+        if stats["raw"]:
+            out.append(RAW_DROPPED)
+        return out
 
     return convert
 

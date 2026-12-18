@@ -7,6 +7,7 @@ from xml.parsers.expat import ExpatError
 
 import openpyxl
 import xmltodict
+from openpyxl.cell import WriteOnlyCell
 from openpyxl.utils.exceptions import InvalidFileException
 
 from app.errors import ConversionError
@@ -63,12 +64,36 @@ def _read_csv_rows(src: Path):
         raise ConversionError(_TOO_BIG) from exc
 
 
+def _unique_headers(header: list[str]) -> tuple[list[str], bool]:
+    """Rename repeated column names (a, a -> a, a_2) so dict keys never silently overwrite each other."""
+    seen: set[str] = set(header)
+    used: set[str] = set()
+    out, renamed = [], False
+    for name in header:
+        if name not in used:
+            used.add(name)
+            out.append(name)
+            continue
+        n = 2
+        while f"{name}_{n}" in seen or f"{name}_{n}" in used:
+            n += 1
+        new = f"{name}_{n}"
+        used.add(new)
+        out.append(new)
+        renamed = True
+    return out, renamed
+
+
 @route("csv", "json")
 def csv_to_json(src: Path, dst: Path, options: dict) -> list[str]:
     reader = _read_csv_rows(src)
     header = next(reader, None)
     rows = []
+    warnings: list[str] = []
     if header is not None:
+        header, renamed = _unique_headers(header)
+        if renamed:
+            warnings.append("Some columns had the same name; the repeats were renamed (name_2, name_3, ...).")
         for row in reader:
             if not row:
                 continue  # DictReader skips blank lines
@@ -86,7 +111,7 @@ def csv_to_json(src: Path, dst: Path, options: dict) -> list[str]:
     except (RecursionError, ValueError, UnicodeEncodeError, MemoryError) as exc:
         log.warning("json write failed: %s", exc)
         raise ConversionError(_DEEP) from exc
-    return []
+    return warnings
 
 
 @route("json", "csv")
@@ -123,13 +148,17 @@ def json_to_csv(src: Path, dst: Path, options: dict) -> list[str]:
 
 @route("csv", "xlsx")
 def csv_to_xlsx(src: Path, dst: Path, options: dict) -> list[str]:
-    wb = openpyxl.Workbook()
-    ws = wb.active
+    # write-only workbook: rows are streamed to disk instead of building every cell in memory
+    wb = openpyxl.Workbook(write_only=True)
+    ws = wb.create_sheet()
     try:
-        for r, row in enumerate(_read_csv_rows(src), start=1):
-            for c, value in enumerate(row, start=1):
-                cell = ws.cell(row=r, column=c, value=value)
+        for row in _read_csv_rows(src):
+            cells = []
+            for value in row:
+                cell = WriteOnlyCell(ws, value=value)
                 cell.data_type = "s"  # always text: keeps 007 and "=1+1" from being reinterpreted
+                cells.append(cell)
+            ws.append(cells)
         wb.save(dst)
     except ConversionError:
         raise
