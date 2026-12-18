@@ -48,7 +48,7 @@ def test_create_then_get_job(settings, redis_client):
     assert job["src_fmt"] == "png" and job["dst_fmt"] == "jpg"
     assert job["stem"] == "My Photo"
     assert job["options"] == {"quality": 80} and job["warnings"] == ["lossy"]
-    assert "created_at" not in job
+    assert "expires_at" not in job
     assert redis_client.ttl(f"job:{job_id}") <= settings.job_ttl_seconds
 
 
@@ -74,7 +74,7 @@ def test_update_job_changes_fields(settings, redis_client):
 
 
 def test_update_does_not_resurrect_expired_job(redis_client):
-    jobs.update_job(redis_client, "a" * 32, status="done")
+    assert jobs.update_job(redis_client, "a" * 32, status="done") is False
     assert jobs.get_job(redis_client, "a" * 32) is None
     assert redis_client.exists("job:" + "a" * 32) == 0
 
@@ -84,7 +84,7 @@ def test_update_validation(settings, redis_client):
     with pytest.raises(ValueError):
         jobs.update_job(redis_client, "../x", status="done")
     with pytest.raises(ValueError, match="unknown"):
-        jobs.update_job(redis_client, job_id, created_at="0")
+        jobs.update_job(redis_client, job_id, expires_at="0")
     with pytest.raises(ValueError, match="status"):
         jobs.update_job(redis_client, job_id, status="bogus")
     for bad in ["../x.json", "/etc/passwd", "a\\b", ".."]:
@@ -92,7 +92,9 @@ def test_update_validation(settings, redis_client):
             jobs.update_job(redis_client, job_id, output=bad)
     with pytest.raises(ValueError, match="too large"):
         jobs.update_job(redis_client, job_id, options={"k": "x" * 10000})
-    jobs.update_job(redis_client, job_id)  # no fields: no-op
+    assert jobs.update_job(redis_client, job_id) is True  # no fields: no-op
+    with pytest.raises(ValueError, match="integer"):
+        jobs.update_job(redis_client, job_id, progress="abc")
 
 
 def test_update_clamps_progress_and_cleans_error(settings, redis_client):
@@ -108,7 +110,8 @@ def test_update_clamps_progress_and_cleans_error(settings, redis_client):
 def test_warnings_bounded(settings, redis_client):
     job_id = _make(settings, redis_client, warnings=["w" * 1000] * 80)
     w = jobs.get_job(redis_client, job_id)["warnings"]
-    assert len(w) == jobs.MAX_WARNINGS and all(len(x) == 200 for x in w)
+    assert len(w) == jobs.MAX_WARNINGS + 1 and w[-1] == "(more warnings omitted)"
+    assert all(len(x) == 200 for x in w[:-1])
 
 
 def test_get_job_invalid_id_is_none(redis_client):
@@ -118,9 +121,8 @@ def test_get_job_invalid_id_is_none(redis_client):
 
 def test_get_job_enforces_ttl_marker(settings, redis_client):
     job_id = _make(settings, redis_client)
-    redis_client.hset(f"job:{job_id}", "created_at", repr(time.time() - 7200))
+    redis_client.hset(f"job:{job_id}", "expires_at", repr(time.time() - 1))
     assert jobs.get_job(redis_client, job_id) is None
-    assert jobs.get_job(redis_client, job_id, ttl_seconds=10**6) is not None
 
 
 @pytest.mark.parametrize("field,value", [
@@ -130,7 +132,7 @@ def test_get_job_enforces_ttl_marker(settings, redis_client):
     ("warnings", "garbage"),
     ("progress", "abc"),
     ("status", "weird"),
-    ("created_at", "yesterday"),
+    ("expires_at", "yesterday"),
 ])
 def test_get_job_corrupt_entries_are_missing(settings, redis_client, caplog, field, value):
     job_id = _make(settings, redis_client)
@@ -142,7 +144,7 @@ def test_get_job_corrupt_entries_are_missing(settings, redis_client, caplog, fie
 
 def test_get_job_missing_field_is_missing(settings, redis_client, caplog):
     job_id = _make(settings, redis_client)
-    redis_client.hdel(f"job:{job_id}", "created_at")
+    redis_client.hdel(f"job:{job_id}", "expires_at")
     with caplog.at_level(logging.WARNING, logger="app.jobs"):
         assert jobs.get_job(redis_client, job_id) is None
     assert "corrupt" in caplog.text
@@ -170,3 +172,63 @@ def test_download_name_is_safe():
     assert jobs.download_name('a"\r\nb/../c', "jpg") == "c.jpg"
     assert jobs.download_name("x", "../evil") == "x.bin"
     assert jobs.download_name("..", "png") == "converted.png"
+
+
+def test_update_returns_true_and_keeps_ttl(settings, redis_client):
+    job_id = _make(settings, redis_client)
+    redis_client.expire(f"job:{job_id}", 100)
+    assert jobs.update_job(redis_client, job_id, status="processing") is True
+    assert 0 < redis_client.ttl(f"job:{job_id}") <= 100
+
+
+def test_non_default_ttl_is_honoured(tmp_path, redis_client):
+    from app.config import Settings
+
+    s = Settings(data_dir=tmp_path / "d", job_ttl_seconds=7200)
+    job_id = _make(s, redis_client)
+    assert 3600 < redis_client.ttl(f"job:{job_id}") <= 7200
+    exp = float(redis_client.hget(f"job:{job_id}", "expires_at"))
+    assert 7100 < exp - time.time() <= 7200
+    assert jobs.get_job(redis_client, job_id) is not None
+
+
+def test_make_redis_uses_decode_responses(settings):
+    client = jobs.make_redis(settings)
+    assert client.get_connection_kwargs()["decode_responses"] is True
+    assert client.get_connection_kwargs()["host"] == "unused"
+
+
+def test_bytes_client_yields_none_not_crash(settings, redis_client, caplog):
+    import fakeredis
+
+    job_id = _make(settings, redis_client)
+    raw_client = fakeredis.FakeRedis(server=redis_client.connection_pool.connection_kwargs["server"])
+    with caplog.at_level(logging.WARNING, logger="app.jobs"):
+        assert jobs.get_job(raw_client, job_id) is None
+    assert "corrupt" in caplog.text
+
+
+def test_create_job_rejects_bad_formats(settings, redis_client):
+    job_id, _ = jobs.allocate(settings)
+    for src, dst in [("../x", "png"), ("png", "P NG"), ("png", ""), ("png", None)]:
+        with pytest.raises(ValueError, match="format"):
+            jobs.create_job(redis_client, settings, job_id, filename="a", src_fmt=src, dst_fmt=dst,
+                            options={}, warnings=[])
+
+
+def test_error_redacts_data_dir_and_paths(settings, redis_client):
+    job_id = _make(settings, redis_client)
+    msg = f"failed at {settings.data_dir}/x/y.png and {settings.data_dir.resolve()} and /usr/lib/foo and C:\\Temp\\a"
+    jobs.update_job(redis_client, job_id, settings=settings, error=msg)
+    err = jobs.get_job(redis_client, job_id)["error"]
+    assert str(settings.data_dir) not in err and "/usr" not in err and "Temp" not in err
+    assert "[path]" in err
+    assert jobs.clean_error("plain failure") == "plain failure"
+
+
+def test_job_dir_mode_private(settings):
+    import os, stat
+
+    _, d = jobs.allocate(settings)
+    if os.name != "nt":
+        assert stat.S_IMODE(d.stat().st_mode) == 0o700

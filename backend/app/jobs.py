@@ -5,18 +5,21 @@ import time
 import uuid
 from pathlib import Path
 
+import redis
 from redis import Redis
 
 from app.config import Settings
 
 logger = logging.getLogger(__name__)
 
+# NOTE: callers must use fullmatch() (or JOB_ID_RE.fullmatch): "$" also matches before a trailing newline.
 JOB_ID_PATTERN = r"^[0-9a-f]{32}$"
 JOB_ID_RE = re.compile(JOB_ID_PATTERN)
 
 STATUSES = frozenset({"queued", "processing", "done", "failed"})
 MAX_OPTIONS_BYTES = 4096
 MAX_WARNINGS = 50
+OMITTED_WARNING = "(more warnings omitted)"
 MAX_TEXT_LEN = 200
 DEFAULT_STEM = "converted"
 
@@ -24,6 +27,14 @@ _JSON_FIELDS = {"options", "warnings"}
 _UPDATABLE = {"status", "progress", "error", "output", "options", "warnings"}
 _FMT_RE = re.compile(r"^[a-z0-9]{1,10}$")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def make_redis(settings: Settings) -> Redis:
+    """Production Redis client. decode_responses=True is REQUIRED: get_job assumes str values.
+
+    A client returning bytes makes every record look corrupt (get_job -> None, warning logged).
+    """
+    return redis.Redis.from_url(settings.redis_url, decode_responses=True)
 
 
 def _key(job_id: str) -> str:
@@ -48,7 +59,7 @@ def allocate(settings: Settings) -> tuple[str, Path]:
     job_id = uuid.uuid4().hex
     directory = job_dir(settings, job_id)
     directory.parent.mkdir(parents=True, exist_ok=True)
-    directory.mkdir()
+    directory.mkdir(mode=0o700)
     (directory / ".created").touch()
     return job_id, directory
 
@@ -66,8 +77,29 @@ def download_name(stem: str, dst_fmt: str) -> str:
     return f"{stem}.{ext}"
 
 
+_ABS_PATH_RE = re.compile(r"(?:[A-Za-z]:[\\/]|/)[^\s'\"]*")
+
+
 def _clean_text(value, limit: int = MAX_TEXT_LEN) -> str:
     return _CONTROL_RE.sub(" ", str(value))[:limit]
+
+
+def clean_error(value, settings: Settings | None = None) -> str:
+    """Make text safe to store/show as a job error.
+
+    Redacts the data dir (as configured and resolved) and any absolute-path-looking token,
+    strips control characters and truncates. This is a safety net only: callers should
+    pass fixed strings, never str(exception).
+    """
+    text = str(value)
+    if settings is not None:
+        paths = {str(settings.data_dir), str(settings.data_dir.resolve())}
+        for p in sorted(paths, key=len, reverse=True):
+            for variant in {p, p.replace("\\", "/")}:
+                if variant:
+                    text = text.replace(variant, "[path]")
+    text = _ABS_PATH_RE.sub("[path]", text)
+    return _clean_text(text)
 
 
 def _dump_options(options: dict) -> str:
@@ -78,7 +110,10 @@ def _dump_options(options: dict) -> str:
 
 
 def _dump_warnings(warnings: list[str]) -> str:
-    return json.dumps([_clean_text(w) for w in list(warnings)[:MAX_WARNINGS]])
+    items = [_clean_text(w) for w in list(warnings)]
+    if len(items) > MAX_WARNINGS:
+        items = items[:MAX_WARNINGS] + [OMITTED_WARNING]
+    return json.dumps(items)
 
 
 def create_job(
@@ -93,6 +128,9 @@ def create_job(
     warnings: list[str],
 ) -> None:
     _check_id(job_id)
+    for fmt in (src_fmt, dst_fmt):
+        if not isinstance(fmt, str) or not _FMT_RE.fullmatch(fmt):
+            raise ValueError("invalid format")
     key = _key(job_id)
     pipe = r.pipeline()
     pipe.hset(
@@ -107,15 +145,15 @@ def create_job(
             "warnings": _dump_warnings(warnings),
             "error": "",
             "output": "",
-            "created_at": repr(time.time()),
+            "expires_at": repr(time.time() + settings.job_ttl_seconds),
         },
     )
     pipe.expire(key, settings.job_ttl_seconds)
     pipe.execute()
 
 
-def get_job(r: Redis, job_id: str, ttl_seconds: int = 3600) -> dict | None:
-    """Return the job, or None if missing, expired or corrupt."""
+def get_job(r: Redis, job_id: str) -> dict | None:
+    """Return the job, or None if missing, expired (expires_at marker) or corrupt."""
     if not isinstance(job_id, str) or not JOB_ID_RE.fullmatch(job_id):
         return None
     raw = r.hgetall(_key(job_id))
@@ -123,8 +161,8 @@ def get_job(r: Redis, job_id: str, ttl_seconds: int = 3600) -> dict | None:
         return None
     try:
         job = dict(raw)
-        created = float(job.pop("created_at"))
-        if time.time() - created > ttl_seconds:
+        expires_at = float(job.pop("expires_at"))
+        if time.time() > expires_at:
             return None
         job["progress"] = int(job["progress"])
         for field in _JSON_FIELDS:
@@ -145,7 +183,8 @@ def get_job(r: Redis, job_id: str, ttl_seconds: int = 3600) -> dict | None:
     }
 
 
-def update_job(r: Redis, job_id: str, **fields) -> None:
+def update_job(r: Redis, job_id: str, *, settings: Settings | None = None, **fields) -> bool:
+    """Update fields; True if updated, False if the job is missing/expired. Pass settings to redact paths in error."""
     _check_id(job_id)
     unknown = set(fields) - _UPDATABLE
     if unknown:
@@ -159,21 +198,26 @@ def update_job(r: Redis, job_id: str, **fields) -> None:
         elif k == "warnings":
             mapping[k] = _dump_warnings(v)
         elif k == "progress":
-            mapping[k] = max(0, min(100, int(v)))
+            try:
+                mapping[k] = max(0, min(100, int(v)))
+            except (TypeError, ValueError):
+                raise ValueError("progress must be an integer") from None
         elif k == "output":
             v = str(v)
             if v and (v != Path(v).name or "/" in v or "\\" in v or v in {".", ".."}):
                 raise ValueError("output must be a bare filename")
             mapping[k] = v
         elif k == "error":
-            mapping[k] = _clean_text(v)
+            mapping[k] = clean_error(v, settings)
         else:
             mapping[k] = v
-    if not mapping:
-        return
     key = _key(job_id)
+    if not mapping:
+        return bool(r.exists(key))
     if not r.exists(key):
-        return  # expired: writing would recreate it without a TTL
+        return False  # expired: writing would recreate it without a TTL
     r.hset(key, mapping=mapping)
     if r.ttl(key) == -1:  # raced with expiry and resurrected the key without a TTL
         r.delete(key)
+        return False
+    return True

@@ -17,4 +17,4 @@ def settings(tmp_path):
 
 @pytest.fixture
 def redis_client():
-    return fakeredis.FakeRedis(decode_responses=True)
+    return fakeredis.FakeRedis(server=fakeredis.FakeServer(), decode_responses=True)
