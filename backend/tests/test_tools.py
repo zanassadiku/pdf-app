@@ -73,7 +73,15 @@ def test_soffice_profile_is_seeded_with_hardening(tmp_path):
         assert key in xcu
     assert 'oor:name="MacroSecurityLevel" oor:op="fuse"><value xs:type="xs:int">3<' in xcu
     assert 'DisableMacrosExecution" oor:op="fuse"><value xs:type="xs:boolean">true<' in xcu
-    assert xcu.count('oor:name="Link"') == 2 and "Writer/Content/Update" in xcu and "Calc/Content/Update" in xcu
+    # enum values: Writer Link 2 = never; Calc Link 1 = never; recalc 1 = never (0 would mean ALWAYS)
+    assert ('<item oor:path="/org.openoffice.Office.Writer/Content/Update"><prop oor:name="Link" oor:op="fuse">'
+            '<value xs:type="xs:int">2<') in xcu
+    assert ('<item oor:path="/org.openoffice.Office.Calc/Content/Update"><prop oor:name="Link" oor:op="fuse">'
+            '<value xs:type="xs:int">1<') in xcu
+    for mode in ("OOXMLRecalcMode", "ODFRecalcMode"):
+        assert (f'<item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="{mode}" oor:op="fuse">'
+                '<value xs:type="xs:int">1<') in xcu
+    assert 'BlockUntrustedRefererLinks" oor:op="fuse"><value xs:type="xs:boolean">true<' in xcu
 
 
 def test_soffice_convert_seeds_profile_before_running(tmp_path, monkeypatch):

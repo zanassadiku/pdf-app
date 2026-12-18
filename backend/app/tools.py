@@ -65,20 +65,27 @@ def run(cmd: list[str], timeout: int | None = None) -> subprocess.CompletedProce
 
 
 # Hardening for untrusted documents. LibreOffice has no sandbox flag, so the fresh profile is
-# pre-seeded with registrymodifications.xcu. Keys used (all standard registry items):
+# pre-seeded with registrymodifications.xcu. Keys used (all standard registry items; the enum values
+# below are the ones LibreOffice's own sources define - the schema defaults in main.xcd confirm them:
+# Writer default 1, Calc default 2, both "on request"):
 #  - Common/Security/Scripting MacroSecurityLevel=3 (very high) and DisableMacrosExecution=true:
 #    documents must never run macros.
-#  - Writer/Content/Update Link=0 and Calc/Content/Update Link=0: never refresh linked content
-#    (external files, OLE/DDE links) when a document loads.
+#  - Writer/Content/Update Link: 0=always, 1=on request, 2=NEVER  -> 2.
+#  - Calc/Content/Update Link:   0=always, 1=NEVER,      2=on request -> 1.
+#    (Both were wrongly 0 = "always refresh linked files" before Task 12 final review.)
+#  - Calc/Formula/Load OOXMLRecalcMode and ODFRecalcMode: 0=always, 1=NEVER, 2=prompt -> 1, so cached
+#    values are used and formulas are not re-evaluated against external references on load.
 #  - Common/Security/Scripting BlockUntrustedRefererLinks=true: verified against real LibreOffice
 #    (Task 12) to be the setting that stops externally LINKED images (file:///...) from being
-#    loaded into the output; embedded images still render. Writer's `Link=0` alone does NOT do this.
+#    loaded into the output; embedded images still render.
 _XCU_ITEMS = [
     ("/org.openoffice.Office.Common/Security/Scripting", "MacroSecurityLevel", "int", "3"),
     ("/org.openoffice.Office.Common/Security/Scripting", "DisableMacrosExecution", "boolean", "true"),
     ("/org.openoffice.Office.Common/Security/Scripting", "BlockUntrustedRefererLinks", "boolean", "true"),
-    ("/org.openoffice.Office.Writer/Content/Update", "Link", "int", "0"),
-    ("/org.openoffice.Office.Calc/Content/Update", "Link", "int", "0"),
+    ("/org.openoffice.Office.Writer/Content/Update", "Link", "int", "2"),
+    ("/org.openoffice.Office.Calc/Content/Update", "Link", "int", "1"),
+    ("/org.openoffice.Office.Calc/Formula/Load", "OOXMLRecalcMode", "int", "1"),
+    ("/org.openoffice.Office.Calc/Formula/Load", "ODFRecalcMode", "int", "1"),
 ]
 
 
