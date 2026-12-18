@@ -28,14 +28,14 @@ Static site, no framework: HTML, CSS, TypeScript compiled to one bundle. Served 
 
 Files under `web/`:
 - `index.html`, `styles.css` (tokens, dark variant, layout)
-- `src/api.ts` — only network code: formats, preview, upload, job status/SSE, download
+- `src/api.ts` — only network code: formats, upload, job status/SSE, download
 - `src/state.ts` — state machine: `idle → fileChosen → targetChosen → uploading → converting → done | failed`
 - `src/ui.ts` — renders state to the DOM, no network code
 - `src/motion.ts` — animations
 - `manifest.webmanifest`, `sw.js` — installable; the service worker caches the app shell only, never `/api/` or files
 
 ## Data flow
-Load → fetch `/api/formats` once → file added: read extension, filter index, fetch preview → Convert: upload, open the event stream, show download on completion. If the stream drops, poll job status instead.
+Load → fetch `/api/formats` once → file added: read extension, filter index, read warnings from the `/api/formats` response (no extra request) → Convert: upload, open the event stream, show download on completion. If the stream drops, poll job status instead.
 
 ## Errors
 Plain messages, never raw error text: unsupported type (list what is supported), file over the limit for its format (caught before upload, using `max_mb` from `GET /api/formats`), rate limit / 503 / network loss (message plus Retry), failed job (the API's friendly message plus "Try another format").
