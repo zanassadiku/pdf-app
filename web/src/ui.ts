@@ -77,8 +77,15 @@ export function createView(doc: Document, on: Handlers) {
   function renderIndex(s: State) {
     const hidden = !s.data || isBusy(s) || s.phase === 'done' || s.phase === 'loadFailed';
     const interactive = !hidden && !!s.source && (s.phase === 'chosen' || s.phase === 'ready' || s.phase === 'failed');
-    const key = hidden ? 'hidden' : `${interactive}|${s.source}|${s.target}`;
+    const key = hidden ? 'hidden' : `${interactive}|${s.source}`;
     index.hidden = hidden;
+    if (!hidden && key === indexKey) {
+      // Only the selection changed: update in place so focus and animation are untouched.
+      for (const b of index.querySelectorAll<HTMLElement>('button[data-format]')) {
+        b.setAttribute('aria-pressed', String(b.dataset.format === s.target));
+      }
+      return;
+    }
     if (key === indexKey) return;
     indexKey = key;
     if (hidden) return;
@@ -142,7 +149,13 @@ export function createView(doc: Document, on: Handlers) {
     if (key === panelKey) return;
     panelKey = key;
     if (!show) return;
+    const hadFocus = panel.contains(doc.activeElement);
     panel.replaceChildren(...buildPanel(s));
+    if (hadFocus) {
+      const next = panel.querySelector<HTMLElement>('button, a[href]') ?? (panel.firstElementChild as HTMLElement | null) ?? panel;
+      if (!next.matches('button, a[href]')) next.setAttribute('tabindex', '-1');
+      next.focus();
+    }
     if (s.phase === 'done') play(panel.querySelector<HTMLElement>('.result')!, 'result');
   }
 

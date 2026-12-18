@@ -124,4 +124,40 @@ describe('createView', () => {
     view.render(base, st({ phase: 'converting' }));
     expect($('#status').textContent).toMatch(/finished/i);
   });
+
+  it('keeps focus on the clicked chip and does not re-create rows when only the target changes', () => {
+    const view = createView(document, handlers());
+    const file = new File(['x'], 'a.png');
+    const chosen = st({ phase: 'chosen', file, source: 'png' });
+    view.render(chosen);
+    const rows = [...document.querySelectorAll('#index .row')];
+    const chip = $('#index button[data-format="jpg"]');
+    chip.focus();
+    view.render({ ...chosen, phase: 'ready', target: 'jpg' }, chosen);
+    expect(document.activeElement).toBe(chip);
+    expect($('#index button[data-format="jpg"]')).toBe(chip);
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    expect([...document.querySelectorAll('#index .row')]).toEqual(rows);
+    const other = $('#index button:not([data-format="jpg"])');
+    view.render({ ...chosen, phase: 'ready', target: other.dataset.format }, chosen);
+    expect(chip.getAttribute('aria-pressed')).toBe('false');
+    expect(other.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('moves focus into the panel when a phase change removes the focused button', () => {
+    const view = createView(document, handlers());
+    const ready = st({ phase: 'ready', file: new File(['x'], 'a.png'), source: 'png', target: 'jpg' });
+    view.render(ready);
+    const convert = $('#panel button.btn');
+    convert.focus();
+    view.render({ ...ready, phase: 'uploading' }, ready);
+    expect(document.body.contains(convert)).toBe(false);
+    expect(document.activeElement).not.toBe(document.body);
+    expect($('#panel').contains(document.activeElement)).toBe(true);
+    const failed = { ...ready, phase: 'failed' as const, error: 'Could not convert.' };
+    view.render(failed, ready);
+    $('#panel button').focus();
+    view.render({ ...failed, phase: 'ready', error: undefined }, failed);
+    expect($('#panel').contains(document.activeElement)).toBe(true);
+  });
 });
