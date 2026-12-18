@@ -97,6 +97,7 @@ export function createController(store: Store, api: Api) {
       store.dispatch({ type: 'BACK' });
     },
     retry() {
+      if (store.get().phase !== 'failed') return;
       gen++;
       cancelWatch();
       store.dispatch({ type: 'RETRY' });

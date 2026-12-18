@@ -74,6 +74,7 @@ export function uploadJob(
 }
 
 const POLL_MS = 1500;
+export const MAX_POLL_FAILURES = 8;
 
 /** Watch a job: SSE first, polling if the stream drops. Returns a stop function. */
 export function watchJob(
@@ -97,17 +98,20 @@ export function watchJob(
     onUpdate(job);
     if (job.status === 'done' || job.status === 'failed') stop();
   };
-  const lost = () => {
+  const lost = (message: string = MSG.gone) => {
     if (stopped) return;
     stop();
-    onLost(MSG.gone);
+    onLost(message);
   };
+  let failures = 0;
   const poll = async () => {
     if (stopped) return;
     try {
       handle(await fetchJob(jobId));
+      failures = 0;
     } catch (e) {
-      if (e instanceof ApiError && e.status === 404) return lost();
+      if (e instanceof ApiError && e.status === 404) return lost(MSG.gone);
+      if (++failures >= MAX_POLL_FAILURES) return lost(MSG.network);
     }
     if (!stopped) timer = setTimeout(poll, POLL_MS);
   };
@@ -123,8 +127,16 @@ export function watchJob(
     startPolling();
   } else {
     es = new EventSource(`/api/jobs/${jobId}/events`);
-    es.onmessage = e => handle(JSON.parse(e.data) as JobStatus);
-    es.addEventListener('gone', lost);
+    es.onmessage = e => {
+      let job: JobStatus;
+      try {
+        job = JSON.parse(e.data) as JobStatus;
+      } catch {
+        return startPolling();
+      }
+      handle(job);
+    };
+    es.addEventListener('gone', () => lost(MSG.gone));
     es.addEventListener('reconnect', startPolling);
     es.addEventListener('error', startPolling); // covers the named server event and connection errors
   }

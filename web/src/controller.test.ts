@@ -225,4 +225,21 @@ describe('stale async work', () => {
       expect(stop).toHaveBeenCalled();
     }
   });
+
+  it('retry() outside the failed phase changes nothing', async () => {
+    const stop = vi.fn();
+    const watchJob = vi.fn(() => stop);
+    const { ctl, store } = setup({ watchJob: watchJob as Api['watchJob'] });
+    await ctl.load();
+    ctl.chooseFile(png());
+    ctl.chooseTarget('jpg');
+    ctl.convert();
+    expect(store.get().phase).toBe('uploading');
+    ctl.retry();
+    expect(store.get().phase).toBe('uploading');
+    await vi.waitFor(() => expect(store.get().phase).toBe('converting'));
+    ctl.retry();
+    expect(store.get().phase).toBe('converting');
+    expect(stop).not.toHaveBeenCalled();
+  });
 });

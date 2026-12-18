@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, MSG, fetchFormats, messageFor, uploadJob, watchJob } from './api';
+import { ApiError, MAX_POLL_FAILURES, MSG, fetchFormats, messageFor, uploadJob, watchJob } from './api';
 import type { JobStatus } from './types';
 
 const ID = 'a'.repeat(32);
@@ -161,6 +161,58 @@ describe('watchJob', () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(job('done', { progress: 100 }))));
     const seen: string[] = [];
     watchJob(ID, j => seen.push(j.status), () => {});
+    await vi.advanceTimersByTimeAsync(10);
+    expect(seen).toEqual(['done']);
+  });
+});
+
+describe('watchJob poll failures', () => {
+  beforeEach(() => vi.stubGlobal('EventSource', FakeES));
+
+  it.each([[0], [502]])('gives up with the network message after repeated failures (status %i)', async status => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => {
+      if (status === 0) throw new TypeError('Failed to fetch');
+      return jsonResponse({}, status);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const lost = vi.fn();
+    watchJob(ID, () => {}, lost);
+    FakeES.last.emit('error');
+    await vi.advanceTimersByTimeAsync(1500 * (MAX_POLL_FAILURES + 2));
+    expect(lost).toHaveBeenCalledTimes(1);
+    expect(lost).toHaveBeenCalledWith(MSG.network);
+    expect(fetchMock).toHaveBeenCalledTimes(MAX_POLL_FAILURES);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(fetchMock).toHaveBeenCalledTimes(MAX_POLL_FAILURES);
+  });
+
+  it('a successful poll resets the failure counter', async () => {
+    vi.useFakeTimers();
+    let n = 0;
+    const fetchMock = vi.fn(async () => {
+      n++;
+      if (n === MAX_POLL_FAILURES) return jsonResponse(job('processing'));
+      if (n > MAX_POLL_FAILURES * 2 - 2) return jsonResponse(job('done'));
+      throw new TypeError('Failed to fetch');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const lost = vi.fn();
+    const seen: string[] = [];
+    watchJob(ID, j => seen.push(j.status), lost);
+    FakeES.last.emit('error');
+    await vi.advanceTimersByTimeAsync(1500 * MAX_POLL_FAILURES * 2 + 100);
+    expect(lost).not.toHaveBeenCalled();
+    expect(seen).toEqual(['processing', 'done']);
+  });
+
+  it('falls back to polling on a malformed SSE frame', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(job('done'))));
+    const seen: string[] = [];
+    watchJob(ID, j => seen.push(j.status), () => {});
+    expect(() => FakeES.last.onmessage!({ data: '{not json' })).not.toThrow();
+    expect(FakeES.last.closed).toBe(true);
     await vi.advanceTimersByTimeAsync(10);
     expect(seen).toEqual(['done']);
   });
