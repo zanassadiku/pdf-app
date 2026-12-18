@@ -202,17 +202,20 @@ def test_pdf_with_text_does_not_warn(tmp_path, monkeypatch):
     assert registry.direct("pdf", "txt")(src, tmp_path / "o.txt", {}) == []
 
 
-@pytest.mark.parametrize("src_fmt,text,expect", [
-    ("md", "hi ![alt](a.png)", True), ("md", "no images", False),
-    ("html", "<p>x <IMG src='a.png'></p>", True), ("html", "<p>none</p>", False),
-])
+@pytest.mark.parametrize("has_image", [True, False])
 @pytest.mark.parametrize("dst_fmt", ["docx", "odt", "epub"])
-def test_image_reference_warning(tmp_path, monkeypatch, src_fmt, text, expect, dst_fmt):
-    monkeypatch.setattr(doc_mod, "run", _fake_pandoc())
+def test_image_drop_warning_follows_the_ast(tmp_path, monkeypatch, has_image, dst_fmt):
+    img = '{"t":"Image","c":[["",[],[]],[{"t":"Str","c":"alt"}],["a.png",""]]}'
+    ast = '{"pandoc-api-version":[1,23],"meta":{},"blocks":[{"t":"Para","c":[%s]}]}' % (img if has_image else "")
+
+    def fake(cmd, *a, **k):
+        Path(cmd[cmd.index("-o") + 1]).write_text(ast if cmd[cmd.index("-t") + 1] == "json" else "x")
+
+    monkeypatch.setattr(doc_mod, "run", fake)
     src = tmp_path / "in.txt"
-    src.write_text(text, encoding="utf-8")
-    w = registry.direct(src_fmt, dst_fmt)(src, tmp_path / "o.bin", {})
-    assert (w == ["Images linked from the file are not included."]) is expect
+    src.write_text("whatever", encoding="utf-8")
+    w = registry.direct("md", dst_fmt)(src, tmp_path / "o.bin", {})
+    assert (w == ["Images linked from the file are not included."]) is has_image
 
 
 def test_no_image_warning_for_html_target(tmp_path, monkeypatch):
@@ -339,3 +342,70 @@ def test_pandoc_binary_targets_do_not_embed_local_images_or_meta_files(tmp_path,
     assert b"CSS-LEAK-MARKER" not in blob
     assert any("Images" in w for w in r.warnings)
     assert not list(tmp_path.glob("out*.ast.json")) and not list((tmp_path / "out").glob("*.ast.json"))
+
+
+def _walk(node):
+    if isinstance(node, dict):
+        yield node
+        for v in node.values():
+            yield from _walk(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _walk(v)
+
+
+@needs("pandoc")
+def test_stage2_ast_has_no_images_or_raw_nodes_anywhere(tmp_path, monkeypatch):
+    import json
+
+    seen = []
+    real_run = doc_mod.run
+
+    def spy(cmd, *a, **k):
+        if "json" == cmd[cmd.index("-f") + 1]:
+            seen.append(json.loads(Path(cmd[-1]).read_text(encoding="utf-8")))
+        return real_run(cmd, *a, **k)
+
+    monkeypatch.setattr(doc_mod, "run", spy)
+    src = tmp_path / "in.md"
+    src.write_text('---\ntitle: "![t](t.png)"\nauthor: "![a](a.png)"\ndate: "![d](d.png)"\n'
+                   'cover-image: c.png\n---\n\n![b](b.png) <img src="x.png">\n\n<video src="v.mp4"></video>\n',
+                   encoding="utf-8")
+    for fmt in ("docx", "odt", "epub"):
+        pipeline.convert_file(src, "md", fmt, tmp_path / f"o_{fmt}")
+    assert len(seen) == 3
+    for ast in seen:
+        types = {n.get("t") for n in _walk(ast)}
+        assert not types & {"Image", "RawBlock", "RawInline"}, types
+        assert set(ast["meta"]) <= {"title", "author", "date", "lang"}
+
+
+@needs("pandoc")
+@pytest.mark.parametrize("dst_fmt", ["docx", "odt", "epub"])
+@pytest.mark.parametrize("field", ["title", "author", "date"])
+@pytest.mark.parametrize("relative", [False, True])
+def test_image_in_metadata_is_not_embedded(tmp_path, monkeypatch, dst_fmt, field, relative):
+    secret = tmp_path / "secret.png"
+    _png(secret)
+    monkeypatch.chdir(tmp_path)
+    ref = "secret.png" if relative else secret.as_uri()
+    meta = f'title: "![x]({ref})"\n' if field == "title" else f'title: T\n{field}: "![x]({ref})"\n'
+    src = tmp_path / "in.md"
+    src.write_text(f"---\n{meta}---\n\nbody\n", encoding="utf-8")
+    r = pipeline.convert_file(src, "md", dst_fmt, tmp_path / "out")
+    _names, blob = _zip_names_and_bytes(r.path)
+    assert secret.read_bytes() not in blob
+
+
+@needs("pandoc")
+@pytest.mark.parametrize("raw", ['<img src="secret.png">', '<img src="{uri}">', '<video src="secret.png"></video>'])
+@pytest.mark.parametrize("dst_fmt", ["docx", "odt", "epub"])
+def test_raw_html_media_is_not_embedded(tmp_path, monkeypatch, raw, dst_fmt):
+    secret = tmp_path / "secret.png"
+    _png(secret)
+    monkeypatch.chdir(tmp_path)
+    src = tmp_path / "in.md"
+    src.write_text("hello\n\n" + raw.replace("{uri}", secret.as_uri()) + "\n\ntail\n", encoding="utf-8")
+    r = pipeline.convert_file(src, "md", dst_fmt, tmp_path / "out")
+    _names, blob = _zip_names_and_bytes(r.path)
+    assert secret.read_bytes() not in blob

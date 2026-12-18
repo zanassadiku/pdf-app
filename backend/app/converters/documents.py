@@ -46,16 +46,6 @@ def _check_output(dst: Path) -> None:
         raise ConversionError(_NO_OUTPUT)
 
 
-_IMAGE_MARKERS = {"md": "![", "html": "<img"}
-
-
-def _has_image_ref(src: Path, marker: str) -> bool:
-    try:
-        return marker in src.read_text(encoding="utf-8", errors="ignore").lower()
-    except OSError:
-        return False
-
-
 def _libreoffice(src_fmt: str, dst_fmt: str) -> ConvertFn:
     def convert(src: Path, dst: Path, options: dict) -> list[str]:
         _check_input(src)
@@ -74,13 +64,22 @@ _BINARY_TARGETS = {"docx", "odt", "epub"}
 _KEEP_META = {"title", "author", "date", "lang"}
 
 
+_RAW_TYPES = {"RawBlock", "RawInline"}
+
+
 def _strip_ast(node):
-    """Replace every Image with its alt text, recursively."""
+    """Replace every Image with its alt text and drop every raw node, recursively.
+
+    Raw nodes are dropped because the epub writer fetches/embeds files referenced from raw HTML
+    (<img>, <video>, <audio> ...), verified against pandoc 2.17.
+    """
     if isinstance(node, list):
         out = []
         for item in node:
             if isinstance(item, dict) and item.get("t") == "Image":
                 out.extend(_strip_ast(item["c"][1]))
+            elif isinstance(item, dict) and item.get("t") in _RAW_TYPES:
+                continue
             else:
                 out.append(_strip_ast(item))
         return out
@@ -90,12 +89,12 @@ def _strip_ast(node):
 
 
 def _sanitize_ast(ast_path: Path) -> bool:
-    """Sanitise the AST in place; return True if any image was removed."""
+    """Sanitise the AST in place (blocks and kept metadata); return True if any image was removed."""
     try:
         raw = ast_path.read_text(encoding="utf-8")
         had_images = re.search(r'"t"\s*:\s*"Image"', raw) is not None
         ast = json.loads(raw)
-        ast["meta"] = {k: v for k, v in ast.get("meta", {}).items() if k in _KEEP_META}
+        ast["meta"] = {k: _strip_ast(v) for k, v in ast.get("meta", {}).items() if k in _KEEP_META}
         ast["blocks"] = _strip_ast(ast["blocks"])
         ast_path.write_text(json.dumps(ast), encoding="utf-8")
         return had_images
@@ -127,7 +126,7 @@ def _pandoc(src_fmt: str, dst_fmt: str) -> ConvertFn:
                 cmd.insert(1, "--standalone")
             run(cmd)
         _check_output(dst)
-        if dropped_images or (dst_fmt in {"docx", "odt", "epub"} and src_fmt in _IMAGE_MARKERS and _has_image_ref(src, _IMAGE_MARKERS[src_fmt])):
+        if dropped_images:
             return ["Images linked from the file are not included."]
         return []
 
