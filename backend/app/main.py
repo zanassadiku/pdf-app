@@ -14,6 +14,7 @@ from redis import Redis
 from app import jobs, pipeline, registry
 from app.config import Settings, get_settings
 from app.deps import get_enqueue, get_redis, rate_limit
+from app.converters.images import MAX_DPI
 from app.converters.media import MAX_GIF_FPS, MAX_GIF_WIDTH
 from app.formats import ALIASES, FORMATS, detect_format
 
@@ -24,6 +25,7 @@ JobId = Annotated[str, PathParam(pattern=jobs.JOB_ID_PATTERN)]
 router = APIRouter(prefix="/api")
 
 CHUNK = 1024 * 1024
+SSE_POLL_SECONDS = 0.5
 
 # Option allow-list: name -> parser. Unknown names are rejected; values are coerced to typed scalars.
 _BITRATE_RE = re.compile(r"^\d{2,3}k$")
@@ -91,7 +93,7 @@ OPTION_PARSERS = {
     "fps": _ranged(_to_int, 1, MAX_GIF_FPS),
     "width": _ranged(_to_int, 16, MAX_GIF_WIDTH),
     "page": _ranged(_to_int, 1, 100_000),
-    "dpi": _ranged(_to_int, 1, 1_000_000),
+    "dpi": _ranged(_to_int, 1, MAX_DPI),
     "scale": _ranged(_to_float, 1e-6, 8.0),
     "lossless": _to_bool,
     "bitrate": _to_bitrate,
@@ -246,12 +248,16 @@ def job_events(
             if payload != last:
                 yield f"data: {payload}\n\n"
                 last = payload
+            else:
+                # Keepalive: every next() returns within one poll tick, so a worker thread is never pinned
+                # for the whole conversion and a client disconnect is noticed promptly.
+                yield ": ping\n\n"
             if job["status"] in ("done", "failed"):
                 return
             if time.monotonic() >= deadline:
                 yield "event: reconnect\ndata: {}\n\n"  # client should reconnect or poll GET /api/jobs/{id}
                 return
-            time.sleep(0.5)
+            time.sleep(SSE_POLL_SECONDS)
 
     return StreamingResponse(
         stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}

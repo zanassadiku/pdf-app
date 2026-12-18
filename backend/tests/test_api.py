@@ -214,3 +214,22 @@ def test_string_int_options_are_strict(make_client):
     for bad in ("1_000", "\u0661\u0662", "-5", " ", "0", "101"):
         assert post(client, options={"quality": bad}).status_code == 400, bad
     assert post(client, options={"quality": "80"}).status_code == 202
+
+
+def test_events_unchanged_status_yields_keepalive(make_client, settings, monkeypatch):
+    import app.main as m
+
+    monkeypatch.setattr(m, "SSE_POLL_SECONDS", 0.01)
+    settings.sse_max_seconds = 1
+    client = make_client(run_inline=False)
+    job_id = post(client).json()["job_id"]
+    r = client.get(f"/api/jobs/{job_id}/events")
+    assert ": ping" in r.text and "event: reconnect" in r.text
+
+
+def test_deeply_nested_options_under_size_limit_is_400(make_client):
+    client = make_client()
+    form = {"target": "json", "options": "[" * 3000}
+    assert client.post("/api/jobs", files={"file": ("t.csv", b"a\n1\n")}, data=form).status_code == 400
+    form["options"] = '{"quality": ' + "9" * 4000 + "}"
+    assert client.post("/api/jobs", files={"file": ("t.csv", b"a\n1\n")}, data=form).status_code == 400
