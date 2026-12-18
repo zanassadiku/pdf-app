@@ -70,10 +70,13 @@ def run(cmd: list[str], timeout: int | None = None) -> subprocess.CompletedProce
 #    documents must never run macros.
 #  - Writer/Content/Update Link=0 and Calc/Content/Update Link=0: never refresh linked content
 #    (external files, OLE/DDE links) when a document loads.
-# No key is set for linked images: none is known to exist, so that remains unverified (Task 12, Docker).
+#  - Common/Security/Scripting BlockUntrustedRefererLinks=true: verified against real LibreOffice
+#    (Task 12) to be the setting that stops externally LINKED images (file:///...) from being
+#    loaded into the output; embedded images still render. Writer's `Link=0` alone does NOT do this.
 _XCU_ITEMS = [
     ("/org.openoffice.Office.Common/Security/Scripting", "MacroSecurityLevel", "int", "3"),
     ("/org.openoffice.Office.Common/Security/Scripting", "DisableMacrosExecution", "boolean", "true"),
+    ("/org.openoffice.Office.Common/Security/Scripting", "BlockUntrustedRefererLinks", "boolean", "true"),
     ("/org.openoffice.Office.Writer/Content/Update", "Link", "int", "0"),
     ("/org.openoffice.Office.Calc/Content/Update", "Link", "int", "0"),
 ]

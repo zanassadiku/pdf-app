@@ -203,11 +203,69 @@ def test_no_image_warning_for_html_target(tmp_path, monkeypatch):
     assert registry.direct("md", "html")(src, tmp_path / "o.html", {}) == []
 
 
+def _png(path, n=64):
+    import struct, zlib
+
+    raw = b"".join(b"\x00" + bytes((255, 0, 0)) * n for _ in range(n))
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", n, n, 8, 2, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+def _images_in_pdf(pdf):
+    import subprocess
+
+    out = subprocess.run(["pdfimages", "-list", str(pdf)], capture_output=True, text=True, check=True).stdout
+    return max(0, len(out.strip().splitlines()) - 2)
+
+
+def _fodt(path, image_xml):
+    path.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?><office:document '
+        'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+        'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
+        'xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" '
+        'xmlns:xlink="http://www.w3.org/1999/xlink" '
+        'xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" office:version="1.2" '
+        'office:mimetype="application/vnd.oasis.opendocument.text"><office:body><office:text><text:p>Hi'
+        '<draw:frame draw:name="i" text:anchor-type="as-char" svg:width="5cm" svg:height="5cm">'
+        f"{image_xml}</draw:frame></text:p></office:text></office:body></office:document>",
+        encoding="utf-8",
+    )
+
+
 @needs("soffice")
+@needs("pdfimages")
+def test_embedded_image_still_renders_but_linked_one_does_not(tmp_path):
+    """Control + leak check with a real PNG: an embedded image must appear in the PDF; the same image
+    reached through an external file:/// link (ODF) must not (BlockUntrustedRefererLinks)."""
+    import base64
+
+    secret = tmp_path / "secret.png"
+    _png(secret)
+    embedded = tmp_path / "embedded.fodt"
+    _fodt(embedded, f"<draw:image><office:binary-data>{base64.b64encode(secret.read_bytes()).decode()}"
+                    "</office:binary-data></draw:image>")
+    linked = tmp_path / "linked.fodt"
+    _fodt(linked, f'<draw:image xlink:href="{secret.as_uri()}" xlink:type="simple" '
+                  'xlink:show="embed" xlink:actuate="onLoad"/>')
+    from app.tools import soffice_convert
+
+    e_pdf, l_pdf = tmp_path / "e.pdf", tmp_path / "l.pdf"
+    soffice_convert(embedded, e_pdf)
+    soffice_convert(linked, l_pdf)
+    assert _images_in_pdf(e_pdf) == 1  # control: the check can see images
+    assert _images_in_pdf(l_pdf) == 0, "externally linked image leaked into the output"
+
+
+@needs("soffice")
+@needs("pdfimages")
 def test_docx_external_image_link_is_not_fetched(tmp_path):
     secret = tmp_path / "secret.png"
-    marker = b"TOPSECRET-MARKER-" * 8
-    secret.write_bytes(marker)
+    _png(secret)
     docx = tmp_path / "linked.docx"
     rels = ('<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
@@ -233,4 +291,4 @@ def test_docx_external_image_link_is_not_fetched(tmp_path):
         z.writestr("word/document.xml", body)
         z.writestr("word/_rels/document.xml.rels", drels)
     r = pipeline.convert_file(docx, "docx", "pdf", tmp_path / "out")
-    assert marker[:16] not in r.path.read_bytes()
+    assert _images_in_pdf(r.path) == 0, "externally linked image leaked into the output"

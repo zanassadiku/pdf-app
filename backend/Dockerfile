@@ -1,0 +1,35 @@
+FROM python:3.12-slim-bookworm AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/srv \
+    CONVERTER_DATA_DIR=/data \
+    HOME=/home/app
+
+# Bookworm ships ffmpeg 5.1 (needed for -fps_mode) and pandoc 2.17 (needed for --sandbox).
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ffmpeg pandoc poppler-utils librsvg2-bin \
+        libreoffice-writer libreoffice-calc \
+        fonts-dejavu fonts-liberation tini \
+    && rm -rf /var/lib/apt/lists/* \
+    && pandoc --version | head -1 && ffmpeg -version | head -1
+
+WORKDIR /srv
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY app ./app
+
+RUN useradd --create-home --uid 10001 app && mkdir /data && chown app /data
+USER app
+
+ENTRYPOINT ["tini", "--"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+
+FROM runtime AS test
+USER root
+COPY requirements-dev.txt pytest.ini ./
+RUN pip install --no-cache-dir -r requirements-dev.txt
+COPY tests ./tests
+USER app
+CMD ["pytest", "-v", "-ra", "-p", "no:cacheprovider"]
