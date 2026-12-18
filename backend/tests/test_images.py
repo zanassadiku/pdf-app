@@ -323,15 +323,21 @@ def test_svg_oversized_input_rejected(tmp_path, monkeypatch):
     raises(src, "svg", "pdf", tmp_path, match="too large")
 
 
-PDFINFO = "Pages:           {pages}\nPage size:      {w} x {h} pts (A4)\n"
+PDFINFO = "Pages:           {pages}\n{sizes}"
 
 
-def pdf_fake(monkeypatch, pages=3, w=612, h=792, write=True, calls=None):
+def pdf_fake(monkeypatch, pages=3, w=612, h=792, write=True, calls=None, sizes=None):
+    """`sizes` maps page number -> (w, h); other pages use w/h. Only the requested page is listed."""
+    sizes = sizes or {}
+
     def handler(cmd, timeout=None):
         if calls is not None:
             calls.append(cmd)
         if cmd[0] == "pdfinfo":
-            return subprocess.CompletedProcess(cmd, 0, PDFINFO.format(pages=pages, w=w, h=h), "")
+            n = int(cmd[cmd.index("-f") + 1])
+            pw, ph = sizes.get(n, (w, h))
+            line = f"Page {n:>4} size:      {pw} x {ph} pts\n" if n <= pages else ""
+            return subprocess.CompletedProcess(cmd, 0, PDFINFO.format(pages=pages, sizes=line), "")
         if write:
             Path(cmd[-1] + ".png").write_bytes(b"png")
         return subprocess.CompletedProcess(cmd, 0, "", "")
@@ -378,3 +384,228 @@ def test_pdf_to_png_oversized_input_rejected(tmp_path, monkeypatch):
     src = tmp_path / "in.pdf"
     src.write_bytes(b"%PDF")
     raises(src, "pdf", "png", tmp_path, match="too large")
+
+
+def test_pdf_to_png_checks_the_requested_page_size(tmp_path, monkeypatch):
+    pdf_fake(monkeypatch, sizes={3: (14400, 14400)})
+    src = tmp_path / "in.pdf"
+    src.write_bytes(b"%PDF")
+    assert convert(src, "pdf", "png", tmp_path, {"page": 1}).path.exists()
+    raises(src, "pdf", "png", tmp_path / "x", {"page": 3, "dpi": 600}, match="too many pixels")
+
+
+def test_pdf_to_png_without_page_size_is_refused(tmp_path, monkeypatch):
+    fake_run(monkeypatch, lambda cmd, timeout=None: subprocess.CompletedProcess(cmd, 0, "Pages: 1\n", ""))
+    src = tmp_path / "in.pdf"
+    src.write_bytes(b"%PDF")
+    raises(src, "pdf", "png", tmp_path, match="could not be converted")
+
+
+# --- SVG size parsing ---
+
+SVG_NS = 'xmlns="http://www.w3.org/2000/svg"'
+
+
+@pytest.mark.parametrize("root", [
+    f'<svg {SVG_NS} stroke-width="1" width="100000" height="100000">',   # prefixed/other attrs ignored
+    f'<svg {SVG_NS} width="1000in" height="1000in">',
+    f'<svg {SVG_NS} width="100000mm" height="100000mm">',
+    f'<svg {SVG_NS} width="10000em" height="10000em">',
+    f'<svg {SVG_NS} width="100%" height="100%" viewBox="0 0 100000 100000">',
+    f'<svg {SVG_NS} data-x="a>b" width="100000" height="100000">',       # '>' inside an attribute
+    f'<svg {SVG_NS} width="100000" viewBox="0 0 10 10">',                # aspect ratio from viewBox
+])
+def test_svg_size_check_cannot_be_bypassed(tmp_path, monkeypatch, root):
+    fake_run(monkeypatch, lambda *a, **k: pytest.fail("must not render"))
+    src = tmp_path / "in.svg"
+    src.write_text(root + "</svg>")
+    raises(src, "svg", "png", tmp_path, {"scale": 1}, match="too many pixels")
+
+
+def test_svg_size_check_with_long_comment_before_root(tmp_path, monkeypatch):
+    fake_run(monkeypatch, lambda *a, **k: pytest.fail("must not render"))
+    src = tmp_path / "in.svg"
+    src.write_text("<!--" + "x" * 200_000 + f'--><svg {SVG_NS} width="100000" height="100000"></svg>')
+    raises(src, "svg", "png", tmp_path, {"scale": 1}, match="too many pixels")
+
+
+@pytest.mark.parametrize("text", [
+    f'<svg {SVG_NS}></svg>',                                         # no size at all
+    f'<svg {SVG_NS} width="50%" height="50%"></svg>',                # percentages and no viewBox
+    f'<svg {SVG_NS} width="abc" height="10"></svg>',
+    "<svg><<<",                                                      # malformed
+    "<html/>",                                                       # wrong root
+    "",                                                              # empty
+    '<!DOCTYPE svg [<!ENTITY a "aaaa">]><svg width="1" height="1">&a;</svg>',  # entities refused
+])
+def test_svg_with_unreadable_size_is_refused(tmp_path, monkeypatch, text):
+    fake_run(monkeypatch, lambda *a, **k: pytest.fail("must not render"))
+    src = tmp_path / "in.svg"
+    src.write_text(text)
+    raises(src, "svg", "png", tmp_path, match="no readable size")
+
+
+def test_svg_reasonable_sizes_render(tmp_path, monkeypatch):
+    def handler(cmd, timeout=None):
+        Path(cmd[cmd.index("-o") + 1]).write_bytes(b"x")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    fake_run(monkeypatch, handler)
+    for i, root in enumerate([f'<svg {SVG_NS} width="2in" height="1in">', f'<svg {SVG_NS} viewBox="0 0 10 10">',
+                              f'<svg {SVG_NS} height="5cm" viewBox="0 0 2 1">']):
+        src = tmp_path / f"{i}.svg"
+        src.write_text(root + "</svg>")
+        assert convert(src, "svg", "png", tmp_path / str(i)).path.exists()
+
+
+# --- bit depth ---
+
+
+def i16(path, values):
+    im = Image.new("I;16", (len(values), 1))
+    for x, v in enumerate(values):
+        im.putpixel((x, 0), v)
+    im.save(path)
+    return path
+
+
+@pytest.mark.parametrize("fmt", ["png", "tiff"])
+def test_16_bit_is_kept_for_png_and_tiff(tmp_path, fmt):
+    src = i16(tmp_path / "in.png", [0, 300, 40000, 65535])
+    r = convert(src, "png", fmt, tmp_path) if fmt != "png" else None
+    if fmt == "png":
+        src_tiff = tmp_path / "in.tiff"
+        Image.open(src).save(src_tiff)
+        r = convert(src_tiff, "tiff", "png", tmp_path)
+    with Image.open(r.path) as im:
+        assert im.mode.startswith("I;16")
+        assert [im.getpixel((x, 0)) for x in range(4)] == [0, 300, 40000, 65535]
+    assert not any("Bit depth" in w for w in r.warnings)
+
+
+def test_16_bit_png_to_png_roundtrip_via_tiff_values_preserved(tmp_path):
+    src = i16(tmp_path / "a.png", [1, 2, 60000])
+    mid = convert(src, "png", "tiff", tmp_path)
+    back = pipeline.convert_file(mid.path, "tiff", "png", tmp_path / "back")
+    with Image.open(back.path) as im:
+        assert [im.getpixel((x, 0)) for x in range(3)] == [1, 2, 60000]
+
+
+@pytest.mark.parametrize("dst", ["jpg", "webp", "gif"])
+def test_16_bit_to_8_bit_targets_scales_and_warns(tmp_path, dst):
+    src = i16(tmp_path / "in.png", [0, 32768, 65535])
+    r = convert(src, "png", dst, tmp_path, {"lossless": True} if dst == "webp" else None)
+    assert "Bit depth reduced to 8-bit." in r.warnings
+    with Image.open(r.path) as im:
+        vals = [im.convert("L").getpixel((x, 0)) for x in range(3)]
+    assert vals[0] < 10 and 100 < vals[1] < 156 and vals[2] > 245
+
+
+def test_16_bit_to_pdf_warns(tmp_path):
+    src = tmp_path / "in.png"
+    Image.new("I;16", (40, 40), 65535).save(src)
+    r = convert(src, "png", "pdf", tmp_path)
+    assert "Bit depth reduced to 8-bit." in r.warnings and r.path.read_bytes().startswith(b"%PDF")
+
+
+def test_float_image_to_tiff_kept_and_to_png_scaled(tmp_path):
+    src = tmp_path / "f.tiff"
+    f = Image.new("F", (2, 1))
+    f.putpixel((0, 0), -5.0)
+    f.putpixel((1, 0), 10.0)
+    f.save(src)
+    r = convert(src, "tiff", "jpg", tmp_path)
+    assert "Bit depth reduced to 8-bit." in r.warnings
+    with Image.open(r.path) as im:
+        assert im.convert("L").getpixel((0, 0)) < 10 and im.convert("L").getpixel((1, 0)) > 245
+
+
+# --- frames, booleans, cleanup, logging ---
+
+
+def test_frame_cap_default_is_small():
+    assert images.MAX_FRAMES_COUNTED <= 50
+
+
+def test_frame_cap_stops_seeking(tmp_path, monkeypatch):
+    monkeypatch.setattr(images, "MAX_FRAMES_COUNTED", 3)
+    src = tmp_path / "in.gif"
+    frames = [Image.new("RGB", (8, 8), (i * 20, 0, 0)) for i in range(10)]
+    frames[0].save(src, save_all=True, append_images=frames[1:])
+    from PIL import GifImagePlugin
+
+    seen = []
+    orig = GifImagePlugin.GifImageFile.seek
+    monkeypatch.setattr(GifImagePlugin.GifImageFile, "seek", lambda self, n: (seen.append(n), orig(self, n))[1])
+    r = convert(src, "gif", "png", tmp_path)
+    assert max(seen) <= 4
+    assert any("more than 3 frames" in w for w in r.warnings)
+
+
+def test_multi_frame_gif_to_pdf_warns(tmp_path):
+    src = tmp_path / "in.gif"
+    frames = [Image.new("RGB", (8, 8), c) for c in [(255, 0, 0), (0, 255, 0)]]
+    frames[0].save(src, save_all=True, append_images=frames[1:])
+    r = convert(src, "gif", "pdf", tmp_path)
+    assert any("first frame" in w for w in r.warnings)
+
+
+@pytest.mark.parametrize("value,expected", [("false", False), ("0", False), ("no", False), (False, False),
+                                             ("true", True), ("1", True), (True, True)])
+def test_boolean_option_parsing(value, expected):
+    assert images._bool_option({"x": value}, "x", not expected) is expected
+    assert images._bool_option({}, "x", expected) is expected
+
+
+def test_boolean_option_rejects_garbage(tmp_path):
+    with pytest.raises(errors.ConversionError, match="lossless must be true or false"):
+        images._bool_option({"lossless": "maybe"}, "lossless", True)
+    src = make_image(tmp_path / "in.png")
+    raises(src, "png", "webp", tmp_path, {"lossless": "maybe"}, match="lossless")
+
+
+def test_lossless_false_string_gives_lossy_webp(tmp_path):
+    import random
+
+    rnd = random.Random(1)
+    src = tmp_path / "in.png"
+    noise = Image.new("RGB", (64, 64))
+    noise.putdata([(rnd.randrange(256), rnd.randrange(256), rnd.randrange(256)) for _ in range(64 * 64)])
+    noise.save(src)
+    lossless = convert(src, "png", "webp", tmp_path / "a").path.stat().st_size
+    lossy = convert(src, "png", "webp", tmp_path / "b", {"lossless": "false", "quality": 20}).path.stat().st_size
+    assert lossy < lossless
+
+
+def test_norm_png_removed_when_pdf_build_fails(tmp_path, monkeypatch):
+    import img2pdf
+
+    monkeypatch.setattr(img2pdf, "convert", lambda *a, **k: (_ for _ in ()).throw(Exception("x")))
+    src = make_image(tmp_path / "in.png")
+    out = tmp_path / "out_pdf"
+    raises(src, "png", "pdf", tmp_path, match="PDF")
+    assert not list(out.rglob("*_norm.png")) and not list(tmp_path.rglob("*_norm.png"))
+
+
+def test_norm_png_removed_when_normalising_fails(tmp_path, monkeypatch):
+    src = make_image(tmp_path / "in.png")
+    monkeypatch.setattr(images, "_flatten", lambda im: (_ for _ in ()).throw(RuntimeError("boom")))
+    raises(src, "png", "pdf", tmp_path, match="could not be converted")
+    assert not list(tmp_path.rglob("*_norm.png"))
+
+
+def test_failures_are_logged_at_warning_level(tmp_path, caplog):
+    src = tmp_path / "in.png"
+    src.write_bytes(b"garbage")
+    with caplog.at_level("WARNING", logger="app.converters.images"):
+        raises(src, "png", "jpg", tmp_path, match="could not be read")
+    assert any(r.levelname == "WARNING" and "could not open image" in r.getMessage() for r in caplog.records)
+
+
+def test_unexpected_exception_is_logged_and_hidden(tmp_path, monkeypatch, caplog):
+    src = make_image(tmp_path / "in.png")
+    monkeypatch.setattr(images, "_flatten", lambda im: (_ for _ in ()).throw(RuntimeError("secret /srv/x")))
+    with caplog.at_level("WARNING", logger="app.converters.images"):
+        err = raises(src, "png", "jpg", tmp_path, match="could not be converted")
+    assert "secret" not in str(err)
+    assert any("secret /srv/x" in r.getMessage() and r.levelname == "WARNING" for r in caplog.records)
