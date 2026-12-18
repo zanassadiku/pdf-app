@@ -15,6 +15,19 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 30
     sse_max_seconds: int = 300
     redis_timeout_seconds: float = 5.0
+    min_free_disk_mb: int = 1024
+    max_queue_length: int = 200
+
+    @property
+    def job_timeout_seconds(self) -> int:
+        """RQ hard limit per job. Worst case is a 2-hop route with up to ~4 tool runs (e.g. ffprobe,
+        ffmpeg copy, ffmpeg re-encode; or two pandoc stages plus LibreOffice)."""
+        return self.tool_timeout_seconds * 4 + 120
+
+    @property
+    def job_budget_seconds(self) -> int:
+        """Wall-clock budget the converters may use in total: finishes before RQ's SIGALRM fires."""
+        return self.job_timeout_seconds - 30
 
     @property
     def max_upload_bytes(self) -> int:

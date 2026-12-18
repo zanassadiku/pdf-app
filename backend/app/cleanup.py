@@ -10,7 +10,7 @@ from app.config import get_settings
 from app.jobs import JOB_ID_RE
 
 log = logging.getLogger(__name__)
-INTERVAL_SECONDS = 300
+INTERVAL_SECONDS = 60
 
 
 def _created_at(entry: Path, dir_mtime: float) -> float:
@@ -32,7 +32,10 @@ def purge_expired(data_dir: Path, ttl_seconds: int, now: float | None = None) ->
     """
     try:
         entries = list(os.scandir(data_dir))
+    except FileNotFoundError:
+        return 0
     except OSError:
+        log.warning("cleanup could not list the data directory")  # no path or errno text in the log
         return 0
     now = time.time() if now is None else now
     removed = 0

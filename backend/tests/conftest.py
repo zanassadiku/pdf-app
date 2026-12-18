@@ -42,3 +42,22 @@ def make_client(settings, redis_client):
 
     yield factory
     app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def _out_dirs_exist(monkeypatch):
+    """pipeline.convert_file no longer creates a missing job dir (a swept job must fail cleanly).
+    Production always passes an existing dir; tests pass fresh tmp paths, so create them here.
+    Tests of the real behaviour call pipeline.convert_file.__wrapped__."""
+    import functools
+
+    from app import pipeline
+
+    real = pipeline.convert_file
+
+    @functools.wraps(real)
+    def wrapper(src, src_fmt, dst_fmt, out_dir, *a, **k):
+        out_dir.mkdir(parents=True, exist_ok=True)
+        return real(src, src_fmt, dst_fmt, out_dir, *a, **k)
+
+    monkeypatch.setattr(pipeline, "convert_file", wrapper)

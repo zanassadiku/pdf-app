@@ -1,9 +1,12 @@
+import contextlib
+import contextvars
 import logging
 import os
 import shutil
 import signal
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from app.config import get_settings
@@ -34,14 +37,41 @@ def _kill_tree(proc: subprocess.Popen) -> None:
         pass
 
 
+# Wall-clock deadline (time.monotonic) shared by every run() inside one job, so the whole job fits
+# its RQ time limit however many tools the route chains.
+_deadline: contextvars.ContextVar[float | None] = contextvars.ContextVar("tool_deadline", default=None)
+
+
+@contextlib.contextmanager
+def job_budget(seconds: float):
+    token = _deadline.set(time.monotonic() + seconds)
+    try:
+        yield
+    finally:
+        _deadline.reset(token)
+
+
+def _effective_timeout(timeout: int | None) -> float:
+    limit = float(timeout or get_settings().tool_timeout_seconds)
+    deadline = _deadline.get()
+    if deadline is not None:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ToolTimeoutError("The job ran out of time")
+        limit = min(limit, remaining)
+    return limit
+
+
 def run(cmd: list[str], timeout: int | None = None) -> subprocess.CompletedProcess:
-    timeout = timeout or get_settings().tool_timeout_seconds
+    timeout = _effective_timeout(timeout)
     try:
         proc = subprocess.Popen(
             cmd,
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            errors="replace",
             start_new_session=(os.name == "posix"),
         )
     except FileNotFoundError as exc:
@@ -57,9 +87,20 @@ def run(cmd: list[str], timeout: int | None = None) -> subprocess.CompletedProce
             proc.communicate(timeout=10)
         except Exception:  # noqa: BLE001
             pass
-        raise ToolTimeoutError(f"{cmd[0]} timed out after {timeout}s") from exc
+        raise ToolTimeoutError(f"{cmd[0]} timed out after {int(timeout)}s") from exc
+    except BaseException:
+        # Anything else (RQ's JobTimeoutException from SIGALRM, KeyboardInterrupt, SystemExit ...):
+        # never leave the child - or its process group, e.g. soffice.bin - running.
+        _kill_tree(proc)
+        try:
+            proc.communicate(timeout=10)
+        except Exception:  # noqa: BLE001
+            pass
+        raise
     if proc.returncode != 0:
-        log.warning("%s exited with %s: %s", cmd[0], proc.returncode, (stderr or "").strip()[-500:])
+        # Only tool name + exit code at warning level: stderr can echo user content (file names, text).
+        log.warning("%s exited with %s", cmd[0], proc.returncode)
+        log.debug("%s stderr tail: %s", cmd[0], (stderr or "").strip()[-500:])
         raise ConversionError(f"{cmd[0]} failed to convert this file.")
     return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
 

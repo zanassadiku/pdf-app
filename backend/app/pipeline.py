@@ -41,7 +41,11 @@ def convert_file(
     warnings = path_warnings(path)
     hops = len(path) - 1
     work = out_dir / "work"
-    work.mkdir(parents=True, exist_ok=True)
+    try:
+        work.mkdir(parents=False, exist_ok=True)  # never recreate a job dir the cleanup sweep already removed
+    except OSError as exc:
+        log.warning("job work directory unavailable: %s", exc)
+        raise ConversionError("This conversion could no longer be completed. Please upload the file again.") from exc
     current = src
     try:
         for i, (a, b) in enumerate(zip(path, path[1:])):

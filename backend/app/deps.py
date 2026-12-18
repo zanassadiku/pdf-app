@@ -6,7 +6,6 @@ from fastapi import Depends, HTTPException, Request
 from redis import Redis
 
 from app.config import Settings, get_settings
-from app.registry import MAX_HOPS
 
 
 @lru_cache
@@ -32,7 +31,7 @@ def get_enqueue(settings: Settings = Depends(get_settings)) -> Callable[[str], N
         queue.enqueue(
             "app.tasks.run_conversion",
             job_id,
-            job_timeout=settings.tool_timeout_seconds * MAX_HOPS + 120,
+            job_timeout=settings.job_timeout_seconds,
             result_ttl=0,
             failure_ttl=settings.job_ttl_seconds,
         )

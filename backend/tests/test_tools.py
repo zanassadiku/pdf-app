@@ -41,11 +41,14 @@ def test_run_os_error_is_wrapped(monkeypatch):
 def test_failure_message_has_no_stderr(caplog):
     import logging
 
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.DEBUG):
         with pytest.raises(ConversionError) as ei:
             tools.run([sys.executable, "-c", "import sys; sys.stderr.write('/secret/path'); sys.exit(2)"])
     assert "/secret/path" not in str(ei.value)
+    # user-controlled stderr text is debug-only; warnings carry just tool name + exit code
+    assert all("/secret/path" not in r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING)
     assert "/secret/path" in caplog.text
+    assert any("exited with 2" in r.getMessage() and r.levelno == logging.WARNING for r in caplog.records)
 
 
 def test_timeout_kills_child_process_tree(tmp_path):

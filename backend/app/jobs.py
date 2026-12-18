@@ -16,6 +16,8 @@ logger = logging.getLogger(__name__)
 JOB_ID_PATTERN = r"^[0-9a-f]{32}$"
 JOB_ID_RE = re.compile(JOB_ID_PATTERN)
 
+STALE_GRACE_SECONDS = 60
+STALE_ERROR = "The conversion did not finish. Please try again."
 STATUSES = frozenset({"queued", "processing", "done", "failed"})
 MAX_OPTIONS_BYTES = 4096
 MAX_WARNINGS = 50
@@ -24,7 +26,7 @@ MAX_TEXT_LEN = 200
 DEFAULT_STEM = "converted"
 
 _JSON_FIELDS = {"options", "warnings"}
-_UPDATABLE = {"status", "progress", "error", "output", "options", "warnings"}
+_UPDATABLE = {"status", "progress", "error", "output", "options", "warnings", "started_at"}
 _FMT_RE = re.compile(r"^[a-z0-9]{1,10}$")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -157,8 +159,14 @@ def create_job(
     pipe.execute()
 
 
-def get_job(r: Redis, job_id: str) -> dict | None:
-    """Return the job, or None if missing, expired (expires_at marker) or corrupt."""
+def get_job(
+    r: Redis, job_id: str, settings: Settings | None = None, now: float | None = None
+) -> dict | None:
+    """Return the job, or None if missing, expired (expires_at marker) or corrupt.
+
+    With `settings`, a job stuck in "processing" for longer than job_timeout + 60 s (worker crashed or
+    was OOM-killed, so nothing will ever update it) is reported as failed.
+    """
     if not isinstance(job_id, str) or not JOB_ID_RE.fullmatch(job_id):
         return None
     raw = r.hgetall(_key(job_id))
@@ -170,6 +178,7 @@ def get_job(r: Redis, job_id: str) -> dict | None:
         if time.time() > expires_at:
             return None
         job["progress"] = int(job["progress"])
+        started_at = float(job["started_at"]) if job.get("started_at") else None
         for field in _JSON_FIELDS:
             job[field] = json.loads(job[field])
         if job["status"] not in STATUSES:
@@ -182,10 +191,16 @@ def get_job(r: Redis, job_id: str) -> dict | None:
     except (KeyError, ValueError, TypeError, AttributeError):
         logger.warning("Ignoring corrupt job record %s", job_id)
         return None
-    return {
+    result = {
         k: job[k]
         for k in ("status", "progress", "src_fmt", "dst_fmt", "stem", "options", "warnings", "error", "output")
     }
+    if settings is not None and result["status"] == "processing" and started_at is not None:
+        now = time.time() if now is None else now
+        if now - started_at > settings.job_timeout_seconds + STALE_GRACE_SECONDS:
+            result["status"] = "failed"
+            result["error"] = STALE_ERROR
+    return result
 
 
 def update_job(r: Redis, job_id: str, *, settings: Settings | None = None, **fields) -> bool:
@@ -212,6 +227,8 @@ def update_job(r: Redis, job_id: str, *, settings: Settings | None = None, **fie
             if v and (v != Path(v).name or "/" in v or "\\" in v or v in {".", ".."}):
                 raise ValueError("output must be a bare filename")
             mapping[k] = v
+        elif k == "started_at":
+            mapping[k] = repr(float(v))
         elif k == "error":
             mapping[k] = clean_error(v, settings)
         else:
