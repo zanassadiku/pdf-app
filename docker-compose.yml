@@ -29,23 +29,21 @@ services:
   api:
     build: { context: ./backend, target: runtime }
     # --forwarded-allow-ips must be the reverse proxy's address/subnet ONLY (never "*"), otherwise
-    # clients can spoof X-Forwarded-For and evade rate limiting. Default: loopback only (no proxy
-    # trusted). Set TRUSTED_PROXY_IPS to your proxy's IP/subnet when you put nginx in front.
+    # clients can spoof X-Forwarded-For and evade rate limiting. Default: the bundled `web` nginx
+    # (fixed address 172.30.0.10). Override TRUSTED_PROXY_IPS only if another proxy fronts it.
     command: ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=\"$${TRUSTED_PROXY_IPS:-127.0.0.1}\""]
     environment:
       <<: *converter-env
-      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-127.0.0.1}
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-172.30.0.10}
       # Upload spool on a DISK volume: a 200 MB upload must not count against the api's RAM limit.
       TMPDIR: /spool
     volumes: [data:/data, spool:/spool]
-    # Loopback only; change to "8000:8000" (or drop `ports`) once a reverse proxy fronts it - see README.
-    ports: ["127.0.0.1:8000:8000"]
     depends_on:
       redis: { condition: service_healthy }
     mem_limit: 512m
     cpus: 1
     pids_limit: 256
-    networks: [backend, default]
+    networks: [backend]          # reachable only through the web (nginx) service
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
       interval: 15s
@@ -104,6 +102,27 @@ services:
     cap_drop: [ALL]
     restart: unless-stopped
 
+  web:
+    build: { context: ./web }
+    ports: ["127.0.0.1:8080:8080"]      # the only published port; put TLS in front of it in production
+    depends_on:
+      api: { condition: service_healthy }
+    networks:
+      backend: { ipv4_address: 172.30.0.10 }   # must match TRUSTED_PROXY_IPS
+      default: {}
+    volumes: [webupload:/upload]
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    mem_limit: 128m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
   tests:
     profiles: [test]
     build: { context: ./backend, target: test }
@@ -112,7 +131,10 @@ services:
 networks:
   backend:
     internal: true
+    ipam:
+      config: [{ subnet: 172.30.0.0/24 }]
 
 volumes:
   data:
   spool:
+  webupload:

@@ -6,13 +6,17 @@ Free converter for documents, images, audio/video and spreadsheets. Files are de
 
     docker compose up --build
 
-The API is then at http://localhost:8000 (docs at http://localhost:8000/docs).
+Open http://localhost:8080 for the web app. It is the only published port (bound to localhost); the API sits behind it at `/api/`.
 
-## Try it
+## Try the API
 
-    curl -F file=@notes.md -F target=docx http://localhost:8000/api/jobs
-    curl http://localhost:8000/api/jobs/<job_id>
-    curl -OJ http://localhost:8000/api/jobs/<job_id>/download
+    curl -F file=@notes.md -F target=docx http://localhost:8080/api/jobs
+    curl http://localhost:8080/api/jobs/<job_id>
+    curl -OJ http://localhost:8080/api/jobs/<job_id>/download
+
+## Web app
+
+Plain TypeScript bundled by esbuild; no framework. In `web/`: `npm ci && npm test` runs the unit tests; `npm run e2e` runs the Playwright tests and needs the stack running.
 
 ## Test it
 
@@ -24,7 +28,7 @@ The suite needs the real tools (LibreOffice, pandoc, ffmpeg, poppler, librsvg), 
 
 - `redis` is only on the internal `backend` network (not published to the host).
 - `worker` and `cleanup` are on the `internal: true` network: no outbound internet. The worker runs as uid 10001, with a read-only root filesystem, `cap_drop: ALL`, `no-new-privileges`, 2 GB / 2 CPU limits (one job peaks around 600-800 MB) and tmpfs for `/tmp` and `$HOME` (LibreOffice profile, scratch files).
-- `api` is published on `127.0.0.1:8000` only; redis is bounded (`--maxmemory 256mb`, `noeviction`) and healthchecked; api/worker wait for a healthy redis.
+- `api` is not published to the host; it is reachable only through the `web` nginx service (`127.0.0.1:8080`). Redis is bounded (`--maxmemory 256mb`, `noeviction`) and healthchecked; api/worker wait for a healthy redis.
 - Untrusted documents: LibreOffice runs with a fresh profile that disables macros and blocks externally linked images. Pandoc runs with `--sandbox` for every target other than docx/odt/epub. For docx/odt/epub targets Debian's pandoc cannot run its writers sandboxed, so only stage 1 (parsing the upload to a JSON AST) is sandboxed; the AST is then stripped of images, raw nodes and all metadata except title/author/date/lang before an unsandboxed stage 2 writes the file.
 - **Known limitation:** because of that, pictures are dropped from the output of every route that goes through the two-stage pandoc pipeline (a warning is returned, and `/api/formats`/`/api/preview` announce it before upload). Only pictures embedded as `data:image/png|jpeg|gif|webp;base64,...` URLs are kept; embedded or linked files are not, and raw HTML/LaTeX is dropped too. Affected routes: **md, html, docx, odt, epub -> docx, odt, epub** (except docx<->odt, which LibreOffice converts and keeps pictures), and therefore also **md/html/epub -> pdf** (via docx). This is pending a decision on adopting a newer upstream pandoc, which can run those writers fully sandboxed.
 - Zip-based uploads (docx/odt/epub/xlsx/ods) are rejected (HTTP 422) if they expand past 1 GB, or past 50 MB at a compression ratio above 200:1, or hold more than 20,000 entries.
@@ -37,12 +41,12 @@ The suite needs the real tools (LibreOffice, pandoc, ffmpeg, poppler, librsvg), 
 
 ## Deploying behind a reverse proxy
 
-`deploy/nginx.conf` is an example. Requirements (a proxy is not part of the compose file):
+The bundled `web` service (`web/nginx.conf`) is the proxy: it serves the web app and forwards `/api/` to the API, which is not published. `deploy/nginx.conf` is only a reference for fronting the API without the web app.
 
-- **Upload size:** `client_max_body_size` = `CONVERTER_MAX_UPLOAD_MB` (default 200) x 1 MiB + a few KB for multipart overhead (209723392 in the example). Keep the two in sync.
-- **Timeouts:** set client body/send/read/connect timeouts (see the example). Do not leave nginx defaults of "unlimited" on uploads.
-- **Client IP / rate limiting:** the API rate-limits on the peer address. Start uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy IP or subnet>` (the compose file does this and reads `TRUSTED_PROXY_IPS`, default `127.0.0.1`, i.e. no proxy trusted). **Never use `*`:** any client could then spoof `X-Forwarded-For` and bypass the limit. Make the proxy overwrite `X-Forwarded-For` with `$remote_addr` rather than append.
-- **Server-sent events** (`/api/jobs/<id>/events`): `proxy_buffering off`, HTTP/1.1, and a read timeout above `CONVERTER_SSE_MAX_SECONDS` (300).
-- Terminate TLS at the proxy. The compose file publishes the api on `127.0.0.1:8000` only; once nginx fronts the API, **remove the `ports:` entry** (do not publish 8000 at all) and put the proxy on the same Docker network, so clients cannot bypass the proxy's limits. The example also caps concurrent SSE connections per IP (`limit_conn`).
+- **TLS:** terminate TLS in front of port 8080 (the compose file binds it to `127.0.0.1`). Set `TRUSTED_PROXY_IPS` only if you add another proxy in front of it.
+- **Upload size:** the limit lives in `web/nginx.conf` (`client_max_body_size`) and must match `CONVERTER_MAX_UPLOAD_MB` (default 200): x 1 MiB + a few KB for multipart overhead (209723392). Keep the two in sync.
+- **Timeouts:** client body/send/read/connect timeouts are set in `web/nginx.conf`. Do not leave nginx defaults of "unlimited" on uploads.
+- **Client IP / rate limiting:** the API rate-limits on the peer address. uvicorn runs with `--proxy-headers --forwarded-allow-ips=$TRUSTED_PROXY_IPS`; the default is the `web` container's fixed address `172.30.0.10` on the `backend` network (subnet `172.30.0.0/24`). **Never use `*`:** any client could then spoof `X-Forwarded-For` and bypass the limit. nginx overwrites `X-Forwarded-For` with `$remote_addr` rather than appending.
+- **Server-sent events** (`/api/jobs/<id>/events`): `proxy_buffering off`, HTTP/1.1, a read timeout above `CONVERTER_SSE_MAX_SECONDS` (300), and at most 5 concurrent streams per client IP (`limit_conn`).
 
 Design: `docs/superpowers/specs/`. Plans: `docs/superpowers/plans/`.
