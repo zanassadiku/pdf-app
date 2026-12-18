@@ -29,3 +29,24 @@ it('styles.css contains exactly these tokens', () => {
   const css = readFileSync('public/styles.css', 'utf8').toUpperCase();
   for (const hex of [...Object.values(light), ...Object.values(dark)]) expect(css).toContain(hex.toUpperCase());
 });
+
+// Non-text contrast (WCAG 1.4.11, 3:1): control borders must be visible against the page, in both themes.
+// Tokens are parsed from styles.css so the test cannot drift from the real values.
+const css = readFileSync('public/styles.css', 'utf8');
+const tokens = (name: string) => [...css.matchAll(new RegExp(`--${name}:\\s*(#[0-9A-Fa-f]{6})`, 'g'))].map(m => m[1]!);
+
+describe('control borders (WCAG 1.4.11, 3:1)', () => {
+  it('the same dark tokens apply under the media query and the data-theme override', () => {
+    for (const n of ['paper', 'mute']) {
+      const [, a, b] = tokens(n);
+      expect(a?.toUpperCase()).toBe(b?.toUpperCase());
+    }
+  });
+  it.each([['light', 0], ['dark', 1]] as const)('%s: --mute border on --paper', (_n, i) => {
+    expect(ratio(tokens('mute')[i]!, tokens('paper')[i]!)).toBeGreaterThanOrEqual(3);
+  });
+  it('inputs, selects and unselected format buttons use --mute for their border, not --line', () => {
+    expect(css).toMatch(/button\.fmt \{[^}]*border: 1px solid var\(--mute\)/);
+    expect(css).toMatch(/\.opt select \{[^}]*border: 1px solid var\(--mute\)/);
+  });
+});

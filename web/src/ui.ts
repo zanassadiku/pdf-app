@@ -24,6 +24,7 @@ function statusText(s: State): string {
     case 'uploading': return 'Uploading.';
     case 'converting': return 'Converting.';
     case 'done': return 'Conversion finished. Your download is ready.';
+    case 'loadFailed': return s.error ?? 'Could not load the supported formats.';
     case 'failed': return s.error ?? 'The conversion failed.';
     default: return '';
   }
@@ -67,7 +68,7 @@ export function createView(doc: Document, on: Handlers) {
     dropTitle.textContent = s.file ? s.file.name : 'Drop a file here';
     dropHint.textContent = s.file
       ? `${s.source?.toUpperCase()} · ${formatBytes(s.file.size)}`
-      : s.phase === 'loading' ? 'Loading supported formats…' : 'or paste, or tap to choose';
+      : s.phase === 'loading' ? 'Loading supported formats…' : 'or paste, or tap here to choose';
     dropError.textContent = s.phase === 'idle' ? (s.error ?? '') : '';
     browse.textContent = s.file ? 'Choose a different file' : 'Browse files';
     browse.disabled = isBusy(s) || !s.data;
@@ -133,7 +134,7 @@ export function createView(doc: Document, on: Handlers) {
       }
       case 'failed':
         return [
-          h('p', { class: 'fail', role: 'alert' }, s.error ?? ''),
+          h('p', { class: 'fail' }, s.error ?? ''),
           s.target ? h('button', { class: 'btn', type: 'button', onclick: on.onRetry }, 'Retry') : null,
           h('button', { class: 'btn ghost', type: 'button', onclick: on.onBack }, 'Try another format'),
         ].filter(Boolean) as Node[];

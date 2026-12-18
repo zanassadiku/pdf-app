@@ -2,6 +2,7 @@ import { fetchFormats, uploadJob, watchJob } from './api';
 import { createController } from './controller';
 import { createStore } from './state';
 import { applyTheme, currentTheme, nextTheme, toggleLabel } from './theme';
+import { dropClick, pickFiles } from './pick';
 import { createView } from './ui';
 
 const store = createStore();
@@ -21,12 +22,14 @@ view.render(store.get());
 const $ = (id: string) => document.getElementById(id)!;
 const drop = $('drop');
 const input = $('file') as HTMLInputElement;
+const browse = $('browse');
+const noteEl = $('drop-note');
+const say = (message: string) => { noteEl.textContent = message; };
 
 // Choose a file: button, drag-and-drop, or paste.
-$('browse').addEventListener('click', () => input.click());
+browse.addEventListener('click', () => input.click());
 input.addEventListener('change', () => {
-  const file = input.files?.[0];
-  if (file) ctl.chooseFile(file);
+  pickFiles(input.files, ctl.chooseFile, say);
   input.value = ''; // allow choosing the same file again
 });
 drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
@@ -34,15 +37,14 @@ drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', e => {
   e.preventDefault();
   drop.classList.remove('over');
-  const file = e.dataTransfer?.files[0];
-  if (file) ctl.chooseFile(file);
+  pickFiles(e.dataTransfer?.files, ctl.chooseFile, say);
 });
+drop.addEventListener('click', e => dropClick(e, (browse as HTMLButtonElement).disabled, () => input.click()));
 // A file dropped outside the drop area must not navigate the browser away.
 window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', e => e.preventDefault());
 document.addEventListener('paste', e => {
-  const file = e.clipboardData?.files[0];
-  if (file) ctl.chooseFile(file);
+  pickFiles(e.clipboardData?.files, ctl.chooseFile, say);
 });
 
 // Theme toggle (the choice is remembered; without one the device setting applies).

@@ -26,3 +26,11 @@ describe('theme', () => {
     expect(toggleLabel('light')).toBe('Dark ◐');
   });
 });
+
+import { toggleLabel as _toggleLabel } from './theme';
+describe('toggleLabel accessible name', () => {
+  it('starts with the visible word so the name matches the label (WCAG 2.5.3)', () => {
+    expect(_toggleLabel('dark')).toMatch(/^Light\b/);
+    expect(_toggleLabel('light')).toMatch(/^Dark\b/);
+  });
+});

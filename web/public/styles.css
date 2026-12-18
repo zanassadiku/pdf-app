@@ -69,7 +69,7 @@ main { flex: 1; padding-block: 1.5rem 2rem; }
 .t { font-family: var(--serif); font-weight: 400; font-size: 1.25rem; margin: 0; }
 .f { display: flex; flex-wrap: wrap; gap: .5rem .9rem; margin-top: .4rem; font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: var(--mute); }
 button.fmt {
-  background: none; border: 1px solid var(--line); padding: .6rem .9rem; min-height: 44px;
+  background: none; border: 1px solid var(--mute); padding: .6rem .9rem; min-height: 44px;
   font: inherit; letter-spacing: inherit; text-transform: inherit; color: var(--ink); cursor: pointer;
   transition: background .2s ease, color .2s ease, border-color .2s ease;
 }
@@ -82,7 +82,7 @@ button.fmt[aria-pressed="true"] { background: var(--berry); border-color: var(--
 .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .8rem; margin-bottom: .4rem; }
 .opt { display: flex; flex-direction: column; gap: .25rem; font-size: .85rem; color: var(--mute); }
 .opt.check { flex-direction: row; align-items: center; gap: .6rem; }
-.opt input:not([type="checkbox"]), .opt select { font: inherit; padding: .6rem; border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 0; min-height: 44px; }
+.opt input:not([type="checkbox"]), .opt select { font: inherit; padding: .6rem; border: 1px solid var(--mute); background: transparent; color: var(--ink); border-radius: 0; min-height: 44px; }
 .state { font-family: var(--serif); font-size: 1.25rem; margin: 0; }
 .bar { height: 2px; background: var(--line); margin: .9rem 0; overflow: hidden; }
 .fill { display: block; height: 100%; background: var(--berry); transform: scaleX(var(--p, 0)); transform-origin: left; transition: transform .45s ease; }

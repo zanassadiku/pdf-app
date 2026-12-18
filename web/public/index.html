@@ -17,12 +17,13 @@
   <a class="skip" href="#drop">Skip to content</a>
   <header class="hd">
     <span class="logo" id="brand">Convert<i>ly</i></span>
-    <button class="link" id="theme" type="button" aria-label="Switch colour theme"></button>
+    <button class="link" id="theme" type="button"></button>
   </header>
   <main>
     <section class="drop" id="drop" aria-labelledby="drop-title">
       <h2 id="drop-title">Drop a file here</h2>
       <p id="drop-hint">Loading supported formats…</p>
+      <p id="drop-note" role="status"></p>
       <p class="err" id="drop-error" role="alert"></p>
       <button class="btn" id="browse" type="button">Browse files</button>
       <input id="file" type="file" hidden>

@@ -160,4 +160,20 @@ describe('createView', () => {
     view.render({ ...failed, phase: 'ready', error: undefined }, failed);
     expect($('#panel').contains(document.activeElement)).toBe(true);
   });
+
+  it('announces a load failure and a job failure once, via the status region only', () => {
+    const view = createView(document, handlers());
+    view.render(st({ phase: 'loadFailed', data: undefined, error: "Can't reach the server." }), st({ phase: 'loading' }));
+    expect($('#status').textContent).toBe("Can't reach the server.");
+    expect($('#panel .fail').getAttribute('role')).toBeNull();
+    const file = new File(['x'], 'a.png');
+    const ready = st({ phase: 'ready', file, source: 'png', target: 'jpg' });
+    view.render(st({ phase: 'failed', file, source: 'png', target: 'jpg', error: 'Could not convert.' }), ready);
+    expect($('#status').textContent).toBe('Could not convert.');
+    expect($('#panel .fail').getAttribute('role')).toBeNull();
+  });
+
+  it('the theme button has no aria-label that would override its visible text', () => {
+    expect($('#theme').hasAttribute('aria-label')).toBe(false);
+  });
 });
