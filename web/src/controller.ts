@@ -18,12 +18,15 @@ function unsupportedMessage(data: FormatsResponse): string {
 
 export function createController(store: Store, api: Api) {
   let stopWatching: (() => void) | null = null;
+  let gen = 0;
   const cancelWatch = () => {
     stopWatching?.();
     stopWatching = null;
   };
 
   async function load() {
+    const p = store.get().phase;
+    if (p !== 'loading' && p !== 'loadFailed') return;
     store.dispatch({ type: 'LOADING' });
     try {
       store.dispatch({ type: 'LOADED', data: await api.fetchFormats() });
@@ -42,6 +45,7 @@ export function createController(store: Store, api: Api) {
     if (maxMb !== undefined && file.size > maxMb * MIB) {
       return store.dispatch({ type: 'REJECTED', message: `${source.toUpperCase()} files can be at most ${maxMb} MB.` });
     }
+    gen++;
     cancelWatch();
     store.dispatch({ type: 'FILE_CHOSEN', file, source });
   }
@@ -52,19 +56,33 @@ export function createController(store: Store, api: Api) {
   function convert() {
     const s = store.get();
     if (s.phase !== 'ready' || !s.file || !s.target) return;
+    const my = ++gen;
+    const live = () => my === gen;
     store.dispatch({ type: 'UPLOAD_START' });
     api
-      .uploadJob(s.file, s.target, s.options, percent => store.dispatch({ type: 'UPLOAD_PROGRESS', percent }))
+      .uploadJob(s.file, s.target, s.options, percent => {
+        if (live()) store.dispatch({ type: 'UPLOAD_PROGRESS', percent });
+      })
       .then(job => {
+        if (!live()) return;
         store.dispatch({ type: 'JOB_CREATED', jobId: job.job_id, warnings: job.warnings });
         stopWatching = api.watchJob(
           job.job_id,
-          j => store.dispatch({ type: 'JOB_UPDATE', job: j }),
-          message => store.dispatch({ type: 'FAILED', message }),
+          j => {
+            if (live()) store.dispatch({ type: 'JOB_UPDATE', job: j });
+          },
+          message => {
+            if (live()) store.dispatch({ type: 'FAILED', message });
+          },
         );
+        if (!live() || store.get().phase !== 'converting') cancelWatch();
       })
-      .catch(e => store.dispatch({ type: 'FAILED', message: messageOf(e) }));
+      .catch(e => {
+        if (live()) store.dispatch({ type: 'FAILED', message: messageOf(e) });
+      });
   }
+
+  const isBusy = () => store.get().phase === 'uploading' || store.get().phase === 'converting';
 
   return {
     load,
@@ -72,8 +90,21 @@ export function createController(store: Store, api: Api) {
     chooseTarget,
     setOption,
     convert,
-    back() { cancelWatch(); store.dispatch({ type: 'BACK' }); },
-    retry() { cancelWatch(); store.dispatch({ type: 'RETRY' }); },
-    reset() { cancelWatch(); store.dispatch({ type: 'RESET' }); },
+    back() {
+      if (isBusy()) return;
+      gen++;
+      cancelWatch();
+      store.dispatch({ type: 'BACK' });
+    },
+    retry() {
+      gen++;
+      cancelWatch();
+      store.dispatch({ type: 'RETRY' });
+    },
+    reset() {
+      gen++;
+      cancelWatch();
+      store.dispatch({ type: 'RESET' });
+    },
   };
 }

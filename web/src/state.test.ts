@@ -79,6 +79,13 @@ describe('reduce', () => {
     expect(reduce(busy, { type: 'RESET' })).toMatchObject({ phase: 'idle', file: undefined });
   });
 
+  it('ignores BACK while uploading or converting', () => {
+    const up = run([...ready, { type: 'UPLOAD_START' }]);
+    expect(reduce(up, { type: 'BACK' })).toBe(up);
+    const conv = reduce(up, { type: 'JOB_CREATED', jobId: 'j', warnings: [] });
+    expect(reduce(conv, { type: 'BACK' })).toBe(conv);
+  });
+
   it('a rejected file returns to idle with the message', () => {
     expect(run([loaded, { type: 'REJECTED', message: 'Unsupported.' }])).toMatchObject({ phase: 'idle', error: 'Unsupported.' });
   });

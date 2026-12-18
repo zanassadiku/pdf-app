@@ -87,7 +87,7 @@ export function reduce(s: State, a: Action): State {
     case 'FAILED':
       return busy(s) ? { ...s, phase: 'failed', error: a.message } : s;
     case 'BACK':
-      return s.file
+      return s.file && (s.phase === 'ready' || s.phase === 'failed' || s.phase === 'done')
         ? { ...s, phase: 'chosen', target: undefined, warnings: [], options: {}, error: undefined,
             percent: 0, progress: 0, jobId: undefined, downloadUrl: undefined }
         : s;

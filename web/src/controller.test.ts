@@ -137,3 +137,92 @@ describe('convert', () => {
     expect(api.uploadJob).not.toHaveBeenCalled();
   });
 });
+
+describe('stale async work', () => {
+  const deferred = <T,>() => {
+    let resolve!: (v: T) => void;
+    let reject!: (e: unknown) => void;
+    const promise = new Promise<T>((a, b) => { resolve = a; reject = b; });
+    return { promise, resolve, reject };
+  };
+  const created = { job_id: ID, source_format: 'png', target_format: 'jpg', warnings: [] };
+  const flush = () => new Promise(r => setTimeout(r, 0));
+
+  it('reset during upload: late resolve starts no watcher', async () => {
+    const d = deferred<typeof created>();
+    const { ctl, store, api } = setup({ uploadJob: vi.fn(() => d.promise) });
+    await ctl.load();
+    ctl.chooseFile(png());
+    ctl.chooseTarget('jpg');
+    ctl.convert();
+    ctl.reset();
+    d.resolve(created);
+    await flush();
+    expect(api.watchJob).not.toHaveBeenCalled();
+    expect(store.get().phase).toBe('idle');
+  });
+
+  it('old upload settling does not affect a newer job', async () => {
+    for (const settle of ['resolve', 'reject'] as const) {
+      const d = deferred<typeof created>();
+      const watchJob = vi.fn(() => () => {});
+      const uploadJob = vi.fn()
+        .mockImplementationOnce(() => d.promise)
+        .mockImplementation(async () => ({ ...created, job_id: 'c'.repeat(32) }));
+      const { ctl, store } = setup({ uploadJob, watchJob: watchJob as Api['watchJob'] });
+      await ctl.load();
+      ctl.chooseFile(png());
+      ctl.chooseTarget('jpg');
+      ctl.convert();
+      ctl.reset();
+      ctl.chooseFile(png());
+      ctl.chooseTarget('jpg');
+      ctl.convert();
+      await vi.waitFor(() => expect(store.get().phase).toBe('converting'));
+      if (settle === 'resolve') d.resolve(created); else d.reject(new ApiError(503, 'old'));
+      await flush();
+      expect(store.get()).toMatchObject({ phase: 'converting', jobId: 'c'.repeat(32) });
+      expect(watchJob).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('ignores back() while uploading', async () => {
+    const d = deferred<typeof created>();
+    const { ctl, store } = setup({ uploadJob: vi.fn(() => d.promise) });
+    await ctl.load();
+    ctl.chooseFile(png());
+    ctl.chooseTarget('jpg');
+    ctl.convert();
+    ctl.back();
+    expect(store.get().phase).toBe('uploading');
+  });
+
+  it('double convert() starts one upload', async () => {
+    const d = deferred<typeof created>();
+    const { ctl, api } = setup({ uploadJob: vi.fn(() => d.promise) });
+    await ctl.load();
+    ctl.chooseFile(png());
+    ctl.chooseTarget('jpg');
+    ctl.convert();
+    ctl.convert();
+    expect(api.uploadJob).toHaveBeenCalledTimes(1);
+  });
+
+  it('back and retry stop the watcher', async () => {
+    for (const act of ['back', 'retry'] as const) {
+      const stop = vi.fn();
+      let lost!: (m: string) => void;
+      const watchJob = vi.fn((_i: string, _u: unknown, onLost: (m: string) => void) => { lost = onLost; return stop; });
+      const { ctl, store } = setup({ watchJob: watchJob as Api['watchJob'] });
+      await ctl.load();
+      ctl.chooseFile(png());
+      ctl.chooseTarget('jpg');
+      ctl.convert();
+      await vi.waitFor(() => expect(store.get().phase).toBe('converting'));
+      lost('gone');
+      expect(store.get().phase).toBe('failed');
+      ctl[act]();
+      expect(stop).toHaveBeenCalled();
+    }
+  });
+});
