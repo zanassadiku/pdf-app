@@ -1,4 +1,5 @@
 import re
+from pathlib import Path
 import zipfile
 
 import pytest
@@ -126,3 +127,110 @@ def test_garbage_pdf_gives_friendly_error(tmp_path):
     with pytest.raises(ConversionError) as ei:
         pipeline.convert_file(src, "pdf", "txt", tmp_path / "o")
     assert str(tmp_path) not in str(ei.value)
+
+
+# --- review round 1 ---
+
+def test_input_exactly_at_cap_proceeds(tmp_path, monkeypatch):
+    monkeypatch.setattr(doc_mod, "MAX_DOC_BYTES", 5)
+    monkeypatch.setattr(doc_mod, "run", lambda cmd, *a, **k: Path(cmd[cmd.index("-o") + 1]).write_text("ok"))
+    src = tmp_path / "in.md"
+    src.write_bytes(b"12345")
+    assert registry.direct("md", "html")(src, tmp_path / "o.html", {}) == []
+    src.write_bytes(b"123456")
+    with pytest.raises(ConversionError, match="too large"):
+        registry.direct("md", "html")(src, tmp_path / "o2.html", {})
+
+
+@pytest.mark.parametrize("dst_fmt,name", [("md", "markdown"), ("html", "html"), ("docx", "docx"),
+                                         ("odt", "odt"), ("epub", "epub"), ("txt", "plain")])
+def test_pandoc_format_names(tmp_path, monkeypatch, dst_fmt, name):
+    seen = []
+    monkeypatch.setattr(doc_mod, "run", lambda cmd, *a, **k: (seen.append(cmd), Path(cmd[cmd.index("-o") + 1]).write_text("x")))
+    src_fmt = "epub" if dst_fmt != "epub" else "md"
+    src = tmp_path / "in.bin"
+    src.write_bytes(b"x")
+    registry.direct(src_fmt, dst_fmt)(src, tmp_path / "out.bin", {})
+    cmd = seen[0]
+    assert cmd[cmd.index("-t") + 1] == name
+    assert cmd[cmd.index("-f") + 1] == doc_mod._PANDOC_NAMES[src_fmt]
+    assert cmd[0] == "pandoc" and "--sandbox" in cmd
+    assert cmd[-1] == str(src) and cmd[cmd.index("-o") + 1] == str(tmp_path / "out.bin")
+
+
+def test_pandoc_source_names(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(doc_mod, "run", lambda cmd, *a, **k: (seen.append(cmd), Path(cmd[cmd.index("-o") + 1]).write_text("x")))
+    src = tmp_path / "in.bin"
+    src.write_bytes(b"x")
+    for s, name in [("md", "markdown"), ("html", "html"), ("docx", "docx"), ("odt", "odt"), ("epub", "epub")]:
+        registry.direct(s, "txt")(src, tmp_path / "o.txt", {})
+        assert seen[-1][seen[-1].index("-f") + 1] == name
+
+
+def test_pdf_with_no_text_warns(tmp_path, monkeypatch):
+    monkeypatch.setattr(doc_mod, "run", lambda cmd, *a, **k: Path(cmd[-1]).write_text(" \n\f\n"))
+    src = tmp_path / "in.pdf"
+    src.write_bytes(b"%PDF")
+    w = registry.direct("pdf", "txt")(src, tmp_path / "o.txt", {})
+    assert w == ["No text found; the PDF may be scanned."]
+
+
+def test_pdf_with_text_does_not_warn(tmp_path, monkeypatch):
+    monkeypatch.setattr(doc_mod, "run", lambda cmd, *a, **k: Path(cmd[-1]).write_text("hello"))
+    src = tmp_path / "in.pdf"
+    src.write_bytes(b"%PDF")
+    assert registry.direct("pdf", "txt")(src, tmp_path / "o.txt", {}) == []
+
+
+@pytest.mark.parametrize("src_fmt,text,expect", [
+    ("md", "hi ![alt](a.png)", True), ("md", "no images", False),
+    ("html", "<p>x <IMG src='a.png'></p>", True), ("html", "<p>none</p>", False),
+])
+@pytest.mark.parametrize("dst_fmt", ["docx", "odt", "epub"])
+def test_image_reference_warning(tmp_path, monkeypatch, src_fmt, text, expect, dst_fmt):
+    monkeypatch.setattr(doc_mod, "run", lambda cmd, *a, **k: Path(cmd[cmd.index("-o") + 1]).write_text("x"))
+    src = tmp_path / "in.txt"
+    src.write_text(text, encoding="utf-8")
+    w = registry.direct(src_fmt, dst_fmt)(src, tmp_path / "o.bin", {})
+    assert (w == ["Images linked from the file are not included."]) is expect
+
+
+def test_no_image_warning_for_html_target(tmp_path, monkeypatch):
+    monkeypatch.setattr(doc_mod, "run", lambda cmd, *a, **k: Path(cmd[cmd.index("-o") + 1]).write_text("x"))
+    src = tmp_path / "in.md"
+    src.write_text("![a](b.png)")
+    assert registry.direct("md", "html")(src, tmp_path / "o.html", {}) == []
+
+
+@needs("soffice")
+def test_docx_external_image_link_is_not_fetched(tmp_path):
+    secret = tmp_path / "secret.png"
+    marker = b"TOPSECRET-MARKER-" * 8
+    secret.write_bytes(marker)
+    docx = tmp_path / "linked.docx"
+    rels = ('<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
+    drels = ('<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+             f'<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="{secret.as_uri()}" TargetMode="External"/></Relationships>')
+    body = ('<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+            'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
+            'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+            'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body><w:p><w:r><w:t>Hi</w:t></w:r>'
+            '<w:r><w:drawing><wp:inline><wp:extent cx="100000" cy="100000"/><wp:docPr id="1" name="p"/>'
+            '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>'
+            '<pic:nvPicPr><pic:cNvPr id="1" name="p"/><pic:cNvPicPr/></pic:nvPicPr>'
+            '<pic:blipFill><a:blip r:link="rId9"/></pic:blipFill><pic:spPr/></pic:pic></a:graphicData></a:graphic>'
+            '</wp:inline></w:drawing></w:r></w:p></w:body></w:document>')
+    ct = ('<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+          '<Default Extension="xml" ContentType="application/xml"/>'
+          '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+    with zipfile.ZipFile(docx, "w") as z:
+        z.writestr("[Content_Types].xml", ct)
+        z.writestr("_rels/.rels", rels)
+        z.writestr("word/document.xml", body)
+        z.writestr("word/_rels/document.xml.rels", drels)
+    r = pipeline.convert_file(docx, "docx", "pdf", tmp_path / "out")
+    assert marker[:16] not in r.path.read_bytes()

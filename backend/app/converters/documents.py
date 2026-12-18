@@ -44,6 +44,16 @@ def _check_output(dst: Path) -> None:
         raise ConversionError(_NO_OUTPUT)
 
 
+_IMAGE_MARKERS = {"md": "![", "html": "<img"}
+
+
+def _has_image_ref(src: Path, marker: str) -> bool:
+    try:
+        return marker in src.read_text(encoding="utf-8", errors="ignore").lower()
+    except OSError:
+        return False
+
+
 def _libreoffice(src_fmt: str, dst_fmt: str) -> ConvertFn:
     def convert(src: Path, dst: Path, options: dict) -> list[str]:
         _check_input(src)
@@ -65,6 +75,8 @@ def _pandoc(src_fmt: str, dst_fmt: str) -> ConvertFn:
             cmd.insert(1, "--standalone")
         run(cmd)
         _check_output(dst)
+        if dst_fmt in {"docx", "odt", "epub"} and src_fmt in _IMAGE_MARKERS and _has_image_ref(src, _IMAGE_MARKERS[src_fmt]):
+            return ["Images linked from the file are not included."]
         return []
 
     return convert
@@ -91,4 +103,9 @@ def pdf_to_txt(src: Path, dst: Path, options: dict) -> list[str]:
     _check_input(src)
     run(["pdftotext", "-layout", "-enc", "UTF-8", str(src), str(dst)])
     _check_output(dst)
-    return []
+    try:
+        empty = not dst.read_text(encoding="utf-8", errors="ignore").strip()
+    except OSError as exc:
+        log.warning("could not read pdftotext output: %s", exc)
+        raise ConversionError(_NO_OUTPUT) from exc
+    return ["No text found; the PDF may be scanned."] if empty else []

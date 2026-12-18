@@ -62,3 +62,34 @@ def test_timeout_kills_child_process_tree(tmp_path):
 
     time.sleep(4)
     assert not marker.exists()
+
+
+def test_soffice_profile_is_seeded_with_hardening(tmp_path):
+    tools._seed_profile(tmp_path)
+    xcu = (tmp_path / "user" / "registrymodifications.xcu").read_text(encoding="utf-8")
+    import xml.dom.minidom
+    xml.dom.minidom.parseString(xcu)  # well-formed
+    for key in ("MacroSecurityLevel", "DisableMacrosExecution"):
+        assert key in xcu
+    assert 'oor:name="MacroSecurityLevel" oor:op="fuse"><value xs:type="xs:int">3<' in xcu
+    assert 'DisableMacrosExecution" oor:op="fuse"><value xs:type="xs:boolean">true<' in xcu
+    assert xcu.count('oor:name="Link"') == 2 and "Writer/Content/Update" in xcu and "Calc/Content/Update" in xcu
+
+
+def test_soffice_convert_seeds_profile_before_running(tmp_path, monkeypatch):
+    seen = {}
+
+    def fake_run(cmd, *a, **k):
+        profile = next(c for c in cmd if c.startswith("-env:UserInstallation=")).split("=", 1)[1]
+        from urllib.request import url2pathname
+        from urllib.parse import urlparse
+        seen["xcu"] = (Path(url2pathname(urlparse(profile).path)) / "user" / "registrymodifications.xcu").exists()
+        outdir = Path(cmd[cmd.index("--outdir") + 1])
+        (outdir / "in.pdf").write_bytes(b"%PDF")
+
+    from pathlib import Path
+    monkeypatch.setattr(tools, "run", fake_run)
+    src = tmp_path / "in.txt"
+    src.write_text("x")
+    tools.soffice_convert(src, tmp_path / "out.pdf")
+    assert seen["xcu"] is True

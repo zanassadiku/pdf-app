@@ -60,6 +60,37 @@ def run(cmd: list[str], timeout: int | None = None) -> subprocess.CompletedProce
     return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
 
 
+# Hardening for untrusted documents. LibreOffice has no sandbox flag, so the fresh profile is
+# pre-seeded with registrymodifications.xcu. Keys used (all standard registry items):
+#  - Common/Security/Scripting MacroSecurityLevel=3 (very high) and DisableMacrosExecution=true:
+#    documents must never run macros.
+#  - Writer/Content/Update Link=0 and Calc/Content/Update Link=0: never refresh linked content
+#    (external files, OLE/DDE links) when a document loads.
+# No key is set for linked images: none is known to exist, so that remains unverified (Task 12, Docker).
+_XCU_ITEMS = [
+    ("/org.openoffice.Office.Common/Security/Scripting", "MacroSecurityLevel", "int", "3"),
+    ("/org.openoffice.Office.Common/Security/Scripting", "DisableMacrosExecution", "boolean", "true"),
+    ("/org.openoffice.Office.Writer/Content/Update", "Link", "int", "0"),
+    ("/org.openoffice.Office.Calc/Content/Update", "Link", "int", "0"),
+]
+
+
+def _seed_profile(profile: Path) -> None:
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>',
+             '<oor:items xmlns:oor="http://openoffice.org/2001/registry" '
+             'xmlns:xs="http://www.w3.org/2001/XMLSchema" '
+             'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">']
+    for path, name, typ, value in _XCU_ITEMS:
+        lines.append(
+            f'<item oor:path="{path}"><prop oor:name="{name}" oor:op="fuse">'
+            f'<value xs:type="xs:{typ}">{value}</value></prop></item>'
+        )
+    lines.append("</oor:items>")
+    user = profile / "user"
+    user.mkdir(parents=True, exist_ok=True)
+    (user / "registrymodifications.xcu").write_text("\n".join(lines), encoding="utf-8")
+
+
 def soffice_convert(
     src: Path,
     dst: Path,
@@ -71,6 +102,7 @@ def soffice_convert(
     try:
         profile = Path(tempfile.mkdtemp(prefix="lo-profile-"))
         outdir = Path(tempfile.mkdtemp(prefix="lo-out-"))
+        _seed_profile(profile)
         target = dst.suffix.lstrip(".") + (f":{filter_name}" if filter_name else "")
         cmd = ["soffice", "--headless", "--norestore", f"-env:UserInstallation={profile.as_uri()}"]
         if infilter:
