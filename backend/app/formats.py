@@ -23,7 +23,7 @@ _FORMAT_LIST = [
     Format("png", "image", "image/png"),
     Format("jpg", "image", "image/jpeg", lossy=True),
     Format("webp", "image", "image/webp"),
-    Format("heic", "image", "image/heic"),
+    Format("heic", "image", "image/heic", lossy=True),  # even "lossless" mode is not bit-exact (pillow-heif 1.9)
     Format("svg", "image", "image/svg+xml"),
     Format("tiff", "image", "image/tiff"),
     Format("gif", "image", "image/gif", lossy=True),
@@ -81,14 +81,38 @@ def _sniff_binary(head: bytes) -> str | None:
     return None
 
 
+class ArchiveRejected(Exception):
+    """A zip-based document that would expand to an unreasonable size (zip bomb)."""
+
+
+MAX_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024
+MAX_ARCHIVE_ENTRIES = 20_000
+MAX_RATIO = 200  # only applied once the archive expands past RATIO_FLOOR
+RATIO_FLOOR = 50 * 1024 * 1024
+
+
+def _check_archive(z: zipfile.ZipFile) -> None:
+    """Reject bombs from the central directory alone (nothing is decompressed)."""
+    infos = z.infolist()
+    if len(infos) > MAX_ARCHIVE_ENTRIES:
+        raise ArchiveRejected
+    total = sum(i.file_size for i in infos)
+    packed = sum(i.compress_size for i in infos) or 1
+    if total > MAX_UNCOMPRESSED_BYTES or (total > RATIO_FLOOR and total / packed > MAX_RATIO):
+        raise ArchiveRejected
+
+
 def _zip_format(path: Path) -> str | None:
     try:
         with zipfile.ZipFile(path) as z:
+            _check_archive(z)
             names = set(z.namelist())
             mimetype = ""
             if "mimetype" in names and z.getinfo("mimetype").file_size <= 256:
                 with z.open("mimetype") as m:
                     mimetype = m.read(256).decode("ascii", "ignore").strip()
+    except ArchiveRejected:
+        raise
     except Exception:  # hostile archives can raise many error types
         return None
     if "word/document.xml" in names:

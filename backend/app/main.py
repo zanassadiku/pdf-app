@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import re
@@ -8,6 +9,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, UploadFile
 from fastapi import Path as PathParam
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 from redis import Redis
 
@@ -15,8 +17,9 @@ from app import jobs, pipeline, registry
 from app.config import Settings, get_settings
 from app.deps import get_enqueue, get_redis, rate_limit
 from app.converters.images import MAX_DPI
+from app.converters import data as data_mod, documents as documents_mod, images as images_mod, media as media_mod
 from app.converters.media import MAX_GIF_FPS, MAX_GIF_WIDTH
-from app.formats import ALIASES, FORMATS, detect_format
+from app.formats import ALIASES, FORMATS, ArchiveRejected, detect_format
 
 log = logging.getLogger(__name__)
 
@@ -28,7 +31,6 @@ CHUNK = 1024 * 1024
 SSE_POLL_SECONDS = 0.5
 
 # Option allow-list: name -> parser. Unknown names are rejected; values are coerced to typed scalars.
-_BITRATE_RE = re.compile(r"^\d{2,3}k$")
 
 
 _INT_STR_RE = re.compile(r"[0-9]{1,9}")
@@ -83,7 +85,7 @@ def _to_bool(v):
 
 
 def _to_bitrate(v):
-    if isinstance(v, str) and _BITRATE_RE.fullmatch(v.strip().lower()):
+    if isinstance(v, str) and v.strip().lower() in media_mod._BITRATES:
         return v.strip().lower()
     raise ValueError
 
@@ -98,6 +100,20 @@ OPTION_PARSERS = {
     "lossless": _to_bool,
     "bitrate": _to_bitrate,
 }
+
+
+# Which options each target format accepts, and their ranges (served by /api/formats for UIs).
+OPTION_SPECS = {
+    "quality": {"type": "int", "min": 1, "max": 100, "targets": ["jpg", "webp", "heic"]},
+    "lossless": {"type": "bool", "targets": ["webp", "heic"]},  # heic: highest quality, not bit-exact
+    "fps": {"type": "int", "min": 1, "max": MAX_GIF_FPS, "targets": ["gif"]},
+    "width": {"type": "int", "min": 16, "max": MAX_GIF_WIDTH, "targets": ["gif"]},
+    "dpi": {"type": "int", "min": 1, "max": MAX_DPI, "targets": ["png"], "sources": ["pdf"]},
+    "page": {"type": "int", "min": 1, "max": 100_000, "targets": ["png"], "sources": ["pdf"]},
+    "scale": {"type": "float", "min": 1e-6, "max": 8.0, "targets": ["png"], "sources": ["svg"]},
+    "bitrate": {"type": "enum", "values": sorted(media_mod._BITRATES, key=lambda b: int(b[:-1])), "targets": ["mp3"]},
+}
+assert set(OPTION_SPECS) == set(OPTION_PARSERS)
 
 
 def parse_options(raw: str) -> dict:
@@ -136,8 +152,8 @@ def _public(job_id: str, job: dict) -> dict:
     return body
 
 
-def _require_job(r: Redis, job_id: str) -> dict:
-    job = jobs.get_job(r, job_id)  # validates the id with fullmatch; None for anything invalid
+def _require_job(r: Redis, job_id: str, settings: Settings) -> dict:
+    job = jobs.get_job(r, job_id, settings)  # validates the id with fullmatch; None for anything invalid
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found or already expired.")
     return job
@@ -158,10 +174,59 @@ def health() -> dict:
 
 @router.get("/formats")
 def formats() -> dict:
+    targets = {fid: registry.targets_for(fid) for fid in FORMATS if registry.targets_for(fid)}
     return {
         "formats": {f.id: {"category": f.category, "mime": f.mime, "lossy": f.lossy} for f in FORMATS.values()},
-        "targets": {fid: registry.targets_for(fid) for fid in FORMATS if registry.targets_for(fid)},
+        "targets": targets,
+        # Pre-upload warnings for every offered (source, target) pair: warnings[source][target] -> [text].
+        "warnings": {
+            src: {dst: w for dst in dsts if (w := pipeline.preview_warnings(src, dst))} for src, dsts in targets.items()
+        },
+        # Options accepted per option name, with the target (and, where relevant, source) formats they apply to.
+        "options": OPTION_SPECS,
     }
+
+
+@router.get("/preview")
+def preview(source: str, target: str) -> dict:
+    source, target = ALIASES.get(source.lower(), source.lower()), ALIASES.get(target.lower(), target.lower())
+    if source not in FORMATS or target not in registry.targets_for(source):
+        raise HTTPException(status_code=400, detail=f"We can't convert {source.upper()} to {target.upper()}.")
+    return {"source_format": source, "target_format": target, "warnings": pipeline.preview_warnings(source, target)}
+
+
+BUSY = "The service is busy right now. Please try again in a few minutes."
+
+
+def _check_capacity(r: Redis, settings: Settings) -> None:
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        free = shutil.disk_usage(settings.data_dir).free
+    except OSError:
+        free = None
+    if free is not None and free < settings.min_free_disk_mb * 1024 * 1024:
+        log.warning("refusing upload: low disk space")
+        raise HTTPException(status_code=503, detail=BUSY)
+    try:
+        queued = r.llen("rq:queue:conversions")
+    except Exception:  # noqa: BLE001 - if Redis is down, creating the job record fails with its own error
+        return
+    if queued >= settings.max_queue_length:
+        log.warning("refusing upload: queue is full")
+        raise HTTPException(status_code=503, detail=BUSY)
+
+
+def _size_cap(src_fmt: str, settings: Settings) -> int:
+    """Largest input accepted for this format: the converters' own cap, never above the upload limit."""
+    category = FORMATS[src_fmt].category
+    cap = {
+        "document": documents_mod.MAX_DOC_BYTES,
+        "image": images_mod.MAX_IMAGE_BYTES,
+        "audio": media_mod.MAX_MEDIA_BYTES,
+        "video": media_mod.MAX_MEDIA_BYTES,
+        "data": data_mod.MAX_INPUT_BYTES,
+    }[category]
+    return min(cap, settings.max_upload_bytes)
 
 
 @router.post("/jobs", status_code=202, dependencies=[Depends(rate_limit)])
@@ -177,6 +242,7 @@ def create_job(
     if target not in FORMATS:
         raise HTTPException(status_code=400, detail="Unknown target format.")
     opts = parse_options(options)
+    _check_capacity(r, settings)
 
     job_id, directory = jobs.allocate(settings)
     staging = directory / "upload.tmp"
@@ -190,12 +256,20 @@ def create_job(
                         status_code=413, detail=f"File is larger than the {settings.max_upload_mb} MB limit."
                     )
                 out.write(chunk)
-        src_fmt = detect_format(staging, file.filename or "")
+        try:
+            src_fmt = detect_format(staging, file.filename or "")
+        except ArchiveRejected:
+            raise HTTPException(status_code=422, detail="This file expands to an unreasonable size and was rejected.") from None
         if src_fmt is None:
             raise HTTPException(status_code=415, detail="We don't recognise this file type.")
         if target not in registry.targets_for(src_fmt):
             raise HTTPException(
                 status_code=400, detail=f"We can't convert {src_fmt.upper()} to {target.upper()}."
+            )
+        cap = _size_cap(src_fmt, settings)
+        if size > cap:
+            raise HTTPException(
+                status_code=413, detail=f"{src_fmt.upper()} files can be at most {cap // (1024 * 1024)} MB."
             )
         staging.rename(directory / f"in.{src_fmt}")
         warnings = pipeline.preview_warnings(src_fmt, target)
@@ -222,21 +296,21 @@ def create_job(
 
 
 @router.get("/jobs/{job_id}")
-def job_status(job_id: JobId, r: Redis = Depends(get_redis)) -> dict:
-    return _public(job_id, _require_job(r, job_id))
+def job_status(job_id: JobId, r: Redis = Depends(get_redis), settings: Settings = Depends(get_settings)) -> dict:
+    return _public(job_id, _require_job(r, job_id, settings))
 
 
 @router.get("/jobs/{job_id}/events")
-def job_events(
+async def job_events(
     job_id: JobId, r: Redis = Depends(get_redis), settings: Settings = Depends(get_settings)
 ) -> StreamingResponse:
-    # Sync generator: Starlette iterates it in a threadpool, so blocking Redis calls never stall the event loop.
-    def stream():
+    # Async generator: waiting costs no thread; only the short blocking Redis reads run in the threadpool.
+    async def stream():
         last = None
         deadline = time.monotonic() + settings.sse_max_seconds
         while True:
             try:
-                job = jobs.get_job(r, job_id)
+                job = await run_in_threadpool(jobs.get_job, r, job_id, settings)
             except Exception:
                 log.exception("event stream store error")
                 yield "event: error\ndata: {}\n\n"
@@ -249,15 +323,13 @@ def job_events(
                 yield f"data: {payload}\n\n"
                 last = payload
             else:
-                # Keepalive: every next() returns within one poll tick, so a worker thread is never pinned
-                # for the whole conversion and a client disconnect is noticed promptly.
-                yield ": ping\n\n"
+                yield ": ping\n\n"  # keepalive; a client disconnect cancels this generator at the next await
             if job["status"] in ("done", "failed"):
                 return
             if time.monotonic() >= deadline:
                 yield "event: reconnect\ndata: {}\n\n"  # client should reconnect or poll GET /api/jobs/{id}
                 return
-            time.sleep(SSE_POLL_SECONDS)
+            await asyncio.sleep(SSE_POLL_SECONDS)
 
     return StreamingResponse(
         stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
@@ -268,7 +340,7 @@ def job_events(
 def job_download(
     job_id: JobId, r: Redis = Depends(get_redis), settings: Settings = Depends(get_settings)
 ) -> FileResponse:
-    job = _require_job(r, job_id)
+    job = _require_job(r, job_id, settings)
     if job["status"] != "done":
         raise HTTPException(status_code=409, detail="This conversion is not finished yet.")
     directory = jobs.job_dir(settings, job_id)
@@ -281,6 +353,8 @@ def job_download(
         headers={
             "Content-Disposition": _content_disposition(jobs.download_name(job["stem"], job["dst_fmt"])),
             "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+            "Content-Security-Policy": "sandbox",
         },
     )
 
