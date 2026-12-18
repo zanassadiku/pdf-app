@@ -1,3 +1,5 @@
+# Pinned to the 3.12 minor on bookworm (security patch releases of 3.12.x are picked up on rebuild;
+# bookworm is what provides ffmpeg 5.1 / LibreOffice 7.4). Never :latest.
 FROM python:3.12-slim-bookworm AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
