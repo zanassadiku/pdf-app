@@ -142,20 +142,39 @@ def test_input_exactly_at_cap_proceeds(tmp_path, monkeypatch):
         registry.direct("md", "html")(src, tmp_path / "o2.html", {})
 
 
+_EMPTY_AST = '{"pandoc-api-version":[1,23],"meta":{},"blocks":[]}'
+
+
+def _fake_pandoc(seen=None):
+    """Stand-in for tools.run: writes valid JSON for the AST stage, plain text otherwise."""
+    def fake(cmd, *a, **k):
+        if seen is not None:
+            seen.append(cmd)
+        Path(cmd[cmd.index("-o") + 1]).write_text(_EMPTY_AST if cmd[cmd.index("-t") + 1] == "json" else "x")
+    return fake
+
+
 @pytest.mark.parametrize("dst_fmt,name", [("md", "markdown"), ("html", "html"), ("docx", "docx"),
                                          ("odt", "odt"), ("epub", "epub"), ("txt", "plain")])
 def test_pandoc_format_names(tmp_path, monkeypatch, dst_fmt, name):
     seen = []
-    monkeypatch.setattr(doc_mod, "run", lambda cmd, *a, **k: (seen.append(cmd), Path(cmd[cmd.index("-o") + 1]).write_text("x")))
+    monkeypatch.setattr(doc_mod, "run", _fake_pandoc(seen))
     src_fmt = "epub" if dst_fmt != "epub" else "md"
     src = tmp_path / "in.bin"
     src.write_bytes(b"x")
     registry.direct(src_fmt, dst_fmt)(src, tmp_path / "out.bin", {})
     cmd = seen[0]
-    assert cmd[cmd.index("-t") + 1] == name
+    assert cmd[0] == "pandoc" and "--sandbox" in cmd and cmd[-1] == str(src)
     assert cmd[cmd.index("-f") + 1] == doc_mod._PANDOC_NAMES[src_fmt]
-    assert cmd[0] == "pandoc" and "--sandbox" in cmd
-    assert cmd[-1] == str(src) and cmd[cmd.index("-o") + 1] == str(tmp_path / "out.bin")
+    if dst_fmt in doc_mod._BINARY_TARGETS:
+        # stage 1 (sandboxed) parses to JSON; stage 2 (unsandboxed) only ever reads the sanitised AST
+        assert cmd[cmd.index("-t") + 1] == "json"
+        w = seen[1]
+        assert "--sandbox" not in w and w[w.index("-f") + 1] == "json" and w[w.index("-t") + 1] == name
+        assert w[-1] != str(src) and w[w.index("-o") + 1] == str(tmp_path / "out.bin")
+    else:
+        assert cmd[cmd.index("-t") + 1] == name
+        assert cmd[cmd.index("-o") + 1] == str(tmp_path / "out.bin")
 
 
 def test_pandoc_source_names(tmp_path, monkeypatch):
@@ -189,7 +208,7 @@ def test_pdf_with_text_does_not_warn(tmp_path, monkeypatch):
 ])
 @pytest.mark.parametrize("dst_fmt", ["docx", "odt", "epub"])
 def test_image_reference_warning(tmp_path, monkeypatch, src_fmt, text, expect, dst_fmt):
-    monkeypatch.setattr(doc_mod, "run", lambda cmd, *a, **k: Path(cmd[cmd.index("-o") + 1]).write_text("x"))
+    monkeypatch.setattr(doc_mod, "run", _fake_pandoc())
     src = tmp_path / "in.txt"
     src.write_text(text, encoding="utf-8")
     w = registry.direct(src_fmt, dst_fmt)(src, tmp_path / "o.bin", {})
@@ -292,3 +311,31 @@ def test_docx_external_image_link_is_not_fetched(tmp_path):
         z.writestr("word/_rels/document.xml.rels", drels)
     r = pipeline.convert_file(docx, "docx", "pdf", tmp_path / "out")
     assert _images_in_pdf(r.path) == 0, "externally linked image leaked into the output"
+
+
+# --- binary-target (docx/odt/epub) two-stage pandoc: untrusted input must not leak local files ---
+
+def _zip_names_and_bytes(path):
+    with zipfile.ZipFile(path) as z:
+        return z.namelist(), b"".join(z.read(n) for n in z.namelist())
+
+
+@needs("pandoc")
+@pytest.mark.parametrize("dst_fmt", ["docx", "odt", "epub"])
+def test_pandoc_binary_targets_do_not_embed_local_images_or_meta_files(tmp_path, dst_fmt):
+    secret = tmp_path / "secret.png"
+    _png(secret)
+    css = tmp_path / "leak.css"
+    css.write_text("/* CSS-LEAK-MARKER */")
+    md = (f"---\ntitle: T\ncover-image: {secret}\nstylesheet: {css}\n---\n\n# Head\n\n"
+          f"![alt text](file://{secret})\n\n![rel](secret.png)\n")
+    src = tmp_path / "in.md"
+    src.write_text(md, encoding="utf-8")
+    r = pipeline.convert_file(src, "md", dst_fmt, tmp_path / "out")
+    names, blob = _zip_names_and_bytes(r.path)
+    # (odt always carries Thumbnails/thumbnail.png; that is pandoc's own, not the secret)
+    assert not any(n.lower().endswith((".png", ".jpg")) and not n.startswith("Thumbnails/") for n in names), names
+    assert secret.read_bytes() not in blob
+    assert b"CSS-LEAK-MARKER" not in blob
+    assert any("Images" in w for w in r.warnings)
+    assert not list(tmp_path.glob("out*.ast.json")) and not list((tmp_path / "out").glob("*.ast.json"))

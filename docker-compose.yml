@@ -1,0 +1,76 @@
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    networks: [backend]          # not published to the host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  api:
+    build: { context: ./backend, target: runtime }
+    # --forwarded-allow-ips must be the reverse proxy's address/subnet ONLY (never "*"), otherwise
+    # clients can spoof X-Forwarded-For and evade rate limiting. Default: loopback only (no proxy
+    # trusted). Set TRUSTED_PROXY_IPS to your proxy's IP/subnet when you put nginx in front.
+    command: ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=\"$${TRUSTED_PROXY_IPS:-127.0.0.1}\""]
+    environment:
+      CONVERTER_REDIS_URL: redis://redis:6379/0
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-127.0.0.1}
+    volumes: [data:/data]
+    ports: ["8000:8000"]
+    depends_on: [redis]
+    networks: [backend, default]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    read_only: true
+    tmpfs: ["/tmp:size=512m"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+
+  worker:
+    build: { context: ./backend, target: runtime }
+    command: ["rq", "worker", "conversions", "--url", "redis://redis:6379/0"]
+    environment:
+      CONVERTER_REDIS_URL: redis://redis:6379/0
+    volumes: [data:/data]
+    depends_on: [redis]
+    networks: [backend]   # internal network: no outbound internet
+    mem_limit: 2g         # a single job peaks around 600-800 MB
+    cpus: 2
+    pids_limit: 512
+    read_only: true
+    tmpfs:
+      - /tmp:size=1g      # LibreOffice profile/output, ffmpeg/pandoc scratch
+      - /home/app:size=64m,uid=10001
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+
+  cleanup:
+    build: { context: ./backend, target: runtime }
+    command: ["python", "-m", "app.cleanup"]
+    volumes: [data:/data]
+    networks: [backend]
+    mem_limit: 128m
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+
+  tests:
+    profiles: [test]
+    build: { context: ./backend, target: test }
+    networks: [backend]
+
+networks:
+  backend:
+    internal: true
+
+volumes:
+  data:
