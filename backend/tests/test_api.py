@@ -233,3 +233,9 @@ def test_deeply_nested_options_under_size_limit_is_400(make_client):
     assert client.post("/api/jobs", files={"file": ("t.csv", b"a\n1\n")}, data=form).status_code == 400
     form["options"] = '{"quality": ' + "9" * 4000 + "}"
     assert client.post("/api/jobs", files={"file": ("t.csv", b"a\n1\n")}, data=form).status_code == 400
+
+
+def test_formats_reports_size_limits(make_client):
+    body = make_client().get("/api/formats").json()
+    assert set(body["max_mb"]) == set(body["formats"])
+    assert all(isinstance(v, int) and 0 <= v <= 200 for v in body["max_mb"].values())

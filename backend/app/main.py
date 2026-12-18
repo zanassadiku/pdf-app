@@ -173,7 +173,7 @@ def health() -> dict:
 
 
 @router.get("/formats")
-def formats() -> dict:
+def formats(settings: Settings = Depends(get_settings)) -> dict:
     targets = {fid: registry.targets_for(fid) for fid in FORMATS if registry.targets_for(fid)}
     return {
         "formats": {f.id: {"category": f.category, "mime": f.mime, "lossy": f.lossy} for f in FORMATS.values()},
@@ -184,6 +184,8 @@ def formats() -> dict:
         },
         # Options accepted per option name, with the target (and, where relevant, source) formats they apply to.
         "options": OPTION_SPECS,
+        # Largest accepted upload (whole MB) per source format, so the UI can refuse before uploading.
+        "max_mb": {fid: _size_cap(fid, settings) // (1024 * 1024) for fid in FORMATS},
     }
 
 
