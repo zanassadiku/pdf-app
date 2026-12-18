@@ -2,6 +2,7 @@ services:
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no"]
+    user: "redis"                # run as redis directly (cap_drop ALL removes setuid, which the entrypoint needs)
     networks: [backend]          # not published to the host
     read_only: true
     cap_drop: [ALL]
