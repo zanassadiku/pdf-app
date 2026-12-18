@@ -18,3 +18,27 @@ def settings(tmp_path):
 @pytest.fixture
 def redis_client():
     return fakeredis.FakeRedis(server=fakeredis.FakeServer(), decode_responses=True)
+
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app import tasks  # noqa: E402
+from app.config import get_settings  # noqa: E402
+from app.deps import get_enqueue, get_redis  # noqa: E402
+from app.main import app  # noqa: E402
+
+
+@pytest.fixture
+def make_client(settings, redis_client):
+    def factory(run_inline: bool = True):
+        def enqueue(job_id):
+            if run_inline:
+                tasks.run_conversion(job_id, redis_client=redis_client, settings=settings)
+
+        app.dependency_overrides[get_settings] = lambda: settings
+        app.dependency_overrides[get_redis] = lambda: redis_client
+        app.dependency_overrides[get_enqueue] = lambda: enqueue
+        return TestClient(app)
+
+    yield factory
+    app.dependency_overrides.clear()
