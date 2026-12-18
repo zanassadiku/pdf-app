@@ -80,3 +80,48 @@ def test_unknown_inputs_rejected(tmp_path):
 def test_every_format_has_mime_and_category():
     assert all(f.mime and f.category for f in FORMATS.values())
     assert FORMATS["jpg"].lossy and not FORMATS["png"].lossy
+
+
+def test_zip_with_huge_mimetype_member_returns_none(tmp_path, monkeypatch):
+    p = tmp_path / "bomb.zip"
+    with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("mimetype", b"\x00" * (10 * 1024 * 1024))
+    reads = []
+    orig = zipfile.ZipFile.read
+
+    def spy(self, name, *a, **k):
+        data = orig(self, name, *a, **k)
+        reads.append(len(data))
+        return data
+
+    monkeypatch.setattr(zipfile.ZipFile, "read", spy)
+    assert detect_format(p, "bomb.zip") is None
+    assert not reads or max(reads) <= 256
+
+
+def test_truncated_zip_returns_none(tmp_path):
+    full = tmp_path / "ok.zip"
+    with zipfile.ZipFile(full, "w") as z:
+        z.writestr("word/document.xml", "<w/>" * 100)
+    p = tmp_path / "cut.zip"
+    p.write_bytes(full.read_bytes()[:40])
+    assert p.read_bytes().startswith(b"PK\x03\x04")
+    assert detect_format(p, "cut.docx") is None
+
+
+def test_unsupported_compression_zip_returns_none(tmp_path):
+    p = tmp_path / "weird.zip"
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("mimetype", "application/epub+zip")
+    data = bytearray(p.read_bytes())
+    # set compression method to 99 in local and central headers
+    for sig, off in ((b"PK\x03\x04", 8), (b"PK\x01\x02", 10)):
+        i = data.find(sig)
+        data[i + off : i + off + 2] = (99).to_bytes(2, "little")
+    p.write_bytes(bytes(data))
+    assert detect_format(p, "weird.zip") is None
+
+
+def test_mp3_frame_sync_detected(tmp_path):
+    path, name = _write(tmp_path, "x.mp3", b"\xff\xfb\x90\x00" + PAD)
+    assert detect_format(path, name) == "mp3"

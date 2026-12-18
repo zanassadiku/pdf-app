@@ -85,8 +85,11 @@ def _zip_format(path: Path) -> str | None:
     try:
         with zipfile.ZipFile(path) as z:
             names = set(z.namelist())
-            mimetype = z.read("mimetype").decode("ascii", "ignore").strip() if "mimetype" in names else ""
-    except (zipfile.BadZipFile, OSError):
+            mimetype = ""
+            if "mimetype" in names and z.getinfo("mimetype").file_size <= 256:
+                with z.open("mimetype") as m:
+                    mimetype = m.read(256).decode("ascii", "ignore").strip()
+    except Exception:  # hostile archives can raise many error types
         return None
     if "word/document.xml" in names:
         return "docx"
