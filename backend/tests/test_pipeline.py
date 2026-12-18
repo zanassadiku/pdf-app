@@ -47,5 +47,17 @@ def test_bad_option_becomes_conversion_error(tmp_path, monkeypatch):
         return []
 
     monkeypatch.setattr(registry, "_ROUTES", {("csv", "json"): fn})
-    with pytest.raises(ConversionError, match="Could not convert"):
+    with pytest.raises(ConversionError) as ei:
         pipeline.convert_file(tmp_path / "in.csv", "csv", "json", tmp_path, {"page": "abc"})
+    assert str(ei.value) == "Could not convert this file. It may be corrupt or unsupported."
+    assert "abc" not in str(ei.value)
+
+
+def test_raw_exception_text_not_exposed(tmp_path, monkeypatch):
+    def fn(src, dst, options):
+        raise OSError("secret /srv/x/y")
+
+    monkeypatch.setattr(registry, "_ROUTES", {("csv", "json"): fn})
+    with pytest.raises(ConversionError) as ei:
+        pipeline.convert_file(tmp_path / "in.csv", "csv", "json", tmp_path)
+    assert "secret" not in str(ei.value) and "/srv" not in str(ei.value)

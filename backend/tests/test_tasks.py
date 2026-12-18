@@ -93,3 +93,38 @@ def test_missing_job_is_ignored(settings, redis_client):
 def test_invalid_job_id_is_ignored(settings, redis_client):
     tasks.run_conversion("../evil", redis_client=redis_client, settings=settings)  # must not raise
     tasks.run_conversion("a" * 32 + "\n", redis_client=redis_client, settings=settings)
+
+
+def test_progress_is_clamped_to_5_95(settings, redis_client, monkeypatch):
+    seen = []
+    real = tasks.jobs.update_job
+
+    def spy(r, job_id, **fields):
+        if "progress" in fields and "status" not in fields:
+            seen.append(fields["progress"])
+        return real(r, job_id, **fields)
+
+    def fake(src, sf, df, d, opts, on_progress=None):
+        for p in (0, 50, 100, 250, -5):
+            on_progress(p)
+        (d / "out.json").write_text("[]")
+        return tasks.pipeline.ConversionResult(d / "out.json", [])
+
+    monkeypatch.setattr(tasks.jobs, "update_job", spy)
+    monkeypatch.setattr(tasks.pipeline, "convert_file", fake)
+    job_id, _ = make_job(settings, redis_client, "t.csv", "csv", "json", "a\n1\n")
+    tasks.run_conversion(job_id, redis_client=redis_client, settings=settings)
+    assert seen == [5, 50, 95, 95, 5]
+
+
+def test_finished_job_is_not_rerun(settings, redis_client, monkeypatch):
+    job_id, d = make_job(settings, redis_client, "t.csv", "csv", "json", "a\n1\n")
+    jobs.update_job(redis_client, job_id, status="done", progress=100, output="out.json")
+
+    def boom(*a, **k):
+        raise AssertionError("must not run")
+
+    monkeypatch.setattr(tasks.pipeline, "convert_file", boom)
+    tasks.run_conversion(job_id, redis_client=redis_client, settings=settings)
+    job = jobs.get_job(redis_client, job_id)
+    assert job["status"] == "done" and job["output"] == "out.json"

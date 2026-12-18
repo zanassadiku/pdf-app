@@ -26,6 +26,9 @@ def run_conversion(job_id: str, redis_client: Redis | None = None, settings: Set
         job = jobs.get_job(r, job_id)
         if job is None:
             return
+        if job["status"] in ("done", "failed"):
+            log.info("job %s already %s; ignoring", job_id, job["status"])
+            return
         directory = jobs.job_dir(settings, job_id)
     except Exception:
         log.exception("could not load job")

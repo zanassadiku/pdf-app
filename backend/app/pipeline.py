@@ -1,3 +1,4 @@
+import logging
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -7,6 +8,10 @@ from app import converters  # noqa: F401  (registers all routes)
 from app import registry
 from app.errors import ConversionError
 from app.fidelity import path_warnings
+
+log = logging.getLogger(__name__)
+
+BAD_FILE = "Could not convert this file. It may be corrupt or unsupported."
 
 
 @dataclass
@@ -47,7 +52,8 @@ def convert_file(
             except ConversionError:
                 raise
             except (ValueError, TypeError, KeyError, OSError) as exc:
-                raise ConversionError(f"Could not convert this file: {exc}") from exc
+                log.warning("converter %s->%s failed: %s", a, b, exc, exc_info=True)
+                raise ConversionError(BAD_FILE) from exc
             if not target.exists():
                 raise ConversionError("The converter produced no output.")
             current = target
