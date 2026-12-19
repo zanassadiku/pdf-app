@@ -29,6 +29,29 @@ test('home shows the tool grid and navigates by link', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Organize' })).toBeVisible();
 });
 
+test('keyboard navigation keeps focus in the page, not on body', async ({ page }) => {
+  await page.goto('/');
+  const link = page.getByRole('link', { name: /^Merge PDF/ });
+  await expect(link).toBeVisible();
+  await link.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Merge PDF' })).toBeFocused();
+  await page.getByRole('link', { name: 'Back to all tools' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: /Every PDF tool/ })).toBeFocused();
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+  await page.getByRole('link', { name: /^Convert Turn any file/ }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: /Any file/ })).toBeFocused();
+});
+
+test('moving between two tool routes moves focus to the new heading', async ({ page }) => {
+  await page.goto('/#/t/merge');
+  await expect(page.getByRole('heading', { name: 'Merge PDF' })).toBeVisible();
+  await page.evaluate(() => { location.hash = '#/t/split'; });
+  await expect(page.getByRole('heading', { name: 'Split PDF' })).toBeFocused();
+});
+
 test('unknown routes and tools show an in-app message', async ({ page }) => {
   await page.goto('/#/nope');
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();

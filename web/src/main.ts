@@ -6,7 +6,8 @@ import { dropClick, pickFiles } from './pick';
 import { createView } from './ui';
 import { h } from './dom';
 import { renderHome } from './home';
-import { createRouter, type Route } from './router';
+import { createRouter, hashFor, type Route } from './router';
+import { focusHeading, focusNeedsRestore } from './focus';
 import { fetchTools } from './toolsApi';
 import type { ToolsCatalog } from './tools-types';
 
@@ -90,7 +91,8 @@ let catalogRequested = false;
 let route: Route = { name: 'home' };
 
 const homeLink = () => h('a', { class: 'back', href: '#/' }, 'Back to all tools');
-function renderApp() {
+function renderApp(forceFocus = false) {
+  const restore = forceFocus || focusNeedsRestore(document, appView);
   appView.replaceChildren();
   if (route.name === 'home') {
     appView.append(renderHome(catalog, catalogState, () => { catalogRequested = false; loadCatalog(); }));
@@ -106,23 +108,28 @@ function renderApp() {
   } else if (route.name === 'notfound') {
     appView.append(h('section', { class: 'tpage' }, h('h1', { class: 'headline' }, 'Page not found'), h('p', { class: 'sub' }, "That page doesn't exist."), homeLink()));
   }
+  if (restore && route.name !== 'convert') focusHeading(appView, mainEl);
 }
 function loadCatalog() {
   if (catalogRequested) return;
   catalogRequested = true;
   catalogState = 'loading';
   renderApp();
-  fetchTools().then(c => { catalog = c; catalogState = 'ready'; }, () => { catalogState = 'failed'; }).then(renderApp);
+  fetchTools().then(c => { catalog = c; catalogState = 'ready'; }, () => { catalogState = 'failed'; }).then(() => renderApp());
 }
+let routed = false;
 const router = createRouter(window, r => {
-  const changed = r.name !== route.name;
+  const changed = routed && hashFor(r) !== hashFor(route);
+  routed = true;
   route = r;
   convertView.hidden = r.name !== 'convert';
   appView.hidden = r.name === 'convert';
   document.title = r.name === 'convert' ? 'Convert a file · Convertly' : 'Convertly: free PDF tools and file converter';
   if (r.name !== 'convert') {
     if (catalogState !== 'ready') loadCatalog();
-    renderApp();
+    renderApp(changed);
+  } else if (changed) {
+    focusHeading(convertView, mainEl);
   }
   if (changed) window.scrollTo(0, 0);
 });
