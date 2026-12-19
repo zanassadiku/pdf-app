@@ -1,4 +1,4 @@
-import { fetchFormats, uploadJob, watchJob } from './api';
+import { fetchFormats, fetchJob, uploadJob, watchJob } from './api';
 import { createController } from './controller';
 import { createStore } from './state';
 import { applyTheme, currentTheme, nextTheme, toggleLabel } from './theme';
@@ -6,7 +6,7 @@ import { dropClick, pickFiles } from './pick';
 import { createView } from './ui';
 import { createAppView } from './appview';
 import { createRouter } from './router';
-import { fetchTools } from './toolsApi';
+import { fetchTools, uploadTool } from './toolsApi';
 
 const store = createStore();
 const ctl = createController(store, { fetchFormats, uploadJob, watchJob });
@@ -82,7 +82,7 @@ void ctl.load();
 const mainEl = $('main');
 const app = createAppView({
   doc: document, appView: $('view-app'), convertView: $('view-convert'), mainEl,
-  fetchTools, scrollTop: () => window.scrollTo(0, 0),
+  fetchTools, toolApi: { uploadTool, fetchJob, watchJob }, scrollTop: () => window.scrollTo(0, 0),
 });
 const router = createRouter(window, app.onRoute);
 // "Skip to content" must not touch the hash (it is the router's state).

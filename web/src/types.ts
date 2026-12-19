@@ -32,6 +32,10 @@ export interface JobStatus {
   warnings: string[];
   error: string;
   download_url?: string;
+  /** PDF tool jobs only. */
+  tool?: string;
+  /** Tool result facts, e.g. compress: { before, after } in bytes. */
+  meta?: Record<string, unknown>;
 }
 
 export interface CreatedJob {

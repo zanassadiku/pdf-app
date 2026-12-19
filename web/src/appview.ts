@@ -3,6 +3,10 @@ import { focusHeading, focusNeedsRestore } from './focus';
 import { renderHome } from './home';
 import { hashFor, type Route } from './router';
 import type { ToolsCatalog } from './tools-types';
+import { createToolController } from './toolController';
+import type { ToolApi } from './toolController';
+import { createToolStore } from './toolState';
+import { createToolView } from './toolView';
 
 export interface AppViewDeps {
   doc: Document;
@@ -10,6 +14,7 @@ export interface AppViewDeps {
   convertView: HTMLElement;
   mainEl: HTMLElement;
   fetchTools: () => Promise<ToolsCatalog>;
+  toolApi: ToolApi;
   scrollTop: () => void;
 }
 
@@ -24,6 +29,7 @@ export function createAppView(d: AppViewDeps) {
   let route: Route = { name: 'home' };
   let parked = false; // focus was parked on <main> because the page heading is not there yet
   let routed = false;
+  let toolPage: { destroy(): void } | null = null; // the mounted tool page, torn down on every re-render
 
   const homeLink = () => h('a', { class: 'back', href: '#/' }, 'Back to all tools');
 
@@ -33,9 +39,14 @@ export function createAppView(d: AppViewDeps) {
     } else if (route.name === 'tool') {
       const id = route.id;
       const tool = catalog?.tools.find(t => t.id === id);
+      if (tool) {
+        const store = createToolStore(tool);
+        toolPage = createToolView(appView, createToolController(store, d.toolApi), store);
+        doc.title = `${tool.title} · Convertly`;
+        return;
+      }
       const page = h('section', { class: 'tpage' }, homeLink());
-      if (tool) page.append(h('h1', { class: 'headline' }, tool.title), h('p', { class: 'sub' }, tool.blurb));
-      else if (state === 'loading') page.append(h('p', { role: 'status' }, 'This tool is loading…'));
+      if (state === 'loading') page.append(h('p', { role: 'status' }, 'This tool is loading…'));
       else if (state === 'failed') page.append(h('p', { role: 'status' }, "Couldn't load the PDF tools."), h('button', { class: 'btn ghost', type: 'button', onclick: retry }, 'Try again'));
       else page.append(h('h1', { class: 'headline' }, 'Tool not found'), h('p', { class: 'sub' }, "We don't have a tool by that name."));
       appView.append(page);
@@ -47,6 +58,8 @@ export function createAppView(d: AppViewDeps) {
   function render(force: boolean): void {
     if (doc.activeElement !== mainEl) parked = false;
     const restore = force || focusNeedsRestore(doc, appView, parked ? mainEl : null);
+    toolPage?.destroy(); // stops uploads/watchers and forgets files and passwords
+    toolPage = null;
     appView.replaceChildren();
     build();
     if (restore && route.name !== 'convert') parked = !focusHeading(appView, mainEl);
@@ -78,6 +91,9 @@ export function createAppView(d: AppViewDeps) {
         if (state !== 'ready') start();
         render(changed);
       } else if (changed) {
+        toolPage?.destroy();
+        toolPage = null;
+        appView.replaceChildren();
         parked = !focusHeading(convertView, mainEl);
       }
       if (changed) d.scrollTop();

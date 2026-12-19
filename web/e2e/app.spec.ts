@@ -108,3 +108,60 @@ test('dark mode follows the device, and the toggle overrides and is remembered',
   await page.reload();
   expect(await bg()).toBe('rgb(251, 244, 241)');
 });
+
+/** A tiny uncompressed PDF with `pages` pages, built byte by byte (no PDF library needed). */
+function makePdf(pages: number): Buffer {
+  const objs: string[] = ['<< /Type /Catalog /Pages 2 0 R >>', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+  const kids: string[] = [];
+  for (let i = 0; i < pages; i++) {
+    const text = `BT /F1 36 Tf 72 700 Td (Page ${i + 1}) Tj ET`;
+    objs.push(`<< /Length ${text.length} >>\nstream\n${text}\nendstream`);
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${objs.length} 0 R >>`);
+    kids.push(`${objs.length} 0 R`);
+  }
+  objs[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${pages} >>`;
+  let body = '%PDF-1.4\n';
+  const offsets = objs.map((o, i) => { const at = body.length; body += `${i + 1} 0 obj\n${o}\nendobj\n`; return at; });
+  const xref = body.length;
+  body += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offsets.map(o => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
+  body += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(body, 'latin1');
+}
+const pdfFile = (name: string, pages: number) => ({ name, mimeType: 'application/pdf', buffer: makePdf(pages) });
+
+test('merge: add files, reorder with the keyboard-friendly buttons, run and download', async ({ page }) => {
+  await page.goto('/#/t/merge');
+  const run = page.getByRole('button', { name: 'Merge PDF' });
+  await expect(run).toBeDisabled();
+  await page.locator('#view-app input[type="file"]').setInputFiles([pdfFile('first.pdf', 2), pdfFile('second.pdf', 3)]);
+  const names = page.locator('.flist .fname');
+  await expect(names).toHaveText(['first.pdf', 'second.pdf']);
+  await page.getByRole('button', { name: 'Move second.pdf up' }).click();
+  await expect(names).toHaveText(['second.pdf', 'first.pdf']);
+  await expect(page.getByRole('button', { name: 'Move second.pdf down' })).toBeFocused(); // focus follows the moved file
+  await expect(run).toBeEnabled();
+  await run.click();
+  const link = page.getByRole('link', { name: 'Download PDF' });
+  await expect(link).toBeVisible({ timeout: 90_000 });
+  await expect(link).toBeFocused();
+  const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+  const bytes = readFileSync((await download.path())!);
+  expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+  await page.getByRole('button', { name: 'Start again' }).click();
+  await expect(page.locator('.flist .fname')).toHaveCount(0);
+  await expect(run).toBeDisabled();
+});
+
+test('compress: choose a level, run and download', async ({ page }) => {
+  await page.goto('/#/t/compress');
+  await expect(page.getByText('Compression re-encodes images')).toBeVisible();
+  await page.locator('#view-app input[type="file"]').setInputFiles([pdfFile('scan.pdf', 3)]);
+  await page.getByLabel('Compression').selectOption('extreme');
+  await page.getByRole('button', { name: 'Compress PDF' }).click();
+  const link = page.getByRole('link', { name: 'Download PDF' });
+  await expect(link).toBeVisible({ timeout: 90_000 });
+  // A tiny text-only PDF cannot shrink: either the before/after line or the server's "already compressed" warning shows.
+  await expect(page.locator('.result .saved, .result .warn li').first()).toBeVisible();
+  const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+  expect(readFileSync((await download.path())!).subarray(0, 5).toString()).toBe('%PDF-');
+});

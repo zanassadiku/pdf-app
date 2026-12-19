@@ -2,6 +2,7 @@ import { h } from './dom';
 import { OPTION_LABELS, allFormatIds, formatBytes, indexRows, optionFields } from './formats';
 import type { OptionField } from './formats';
 import { play, setProgress } from './motion';
+import { route, scene as sceneOf, seal } from './scene';
 import type { State } from './state';
 
 export interface Handlers {
@@ -54,34 +55,8 @@ function optionControl({ name, spec }: OptionField, on: Handlers): HTMLElement {
   return h('label', { class: 'opt' }, h('span', {}, label + range), input);
 }
 
-const bar = (label: string) =>
-  h('div', { class: 'bar', role: 'progressbar', 'aria-label': label, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' },
-    h('span', { class: 'fill' }),
-    h('span', { class: 'stream', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')));
-
-const tile = (cls: string, text: string) =>
-  h('span', { class: `tile ${cls}`, 'aria-hidden': 'true' }, h('span', { class: 'lq' }), h('b', {}, text));
-
-/** The conversion scene: the source tile drains into the target tile along the real progress line. */
-function scene(s: State, state: string, label: string, note: string): Node {
-  return h('div', { class: 'conv' },
-    h('div', { class: 'scene' }, tile('from', s.source?.toUpperCase() ?? ''), bar(label), tile('to', s.target?.toUpperCase() ?? '')),
-    h('div', { class: 'meta' }, h('p', { class: 'state' }, state), h('span', { class: 'pct', 'aria-hidden': 'true' }, '0%')),
-    h('p', { class: 'note' }, note));
-}
-
-/** A one-off burst of petals behind the success seal; decorative, removed from the a11y tree. */
-function burst(): Node {
-  const petals = Array.from({ length: 18 }, (_, i) => {
-    const p = h('i');
-    p.style.setProperty('--a', `${i * 20 + (i % 3) * 7}deg`);
-    p.style.setProperty('--d', `${78 + ((i * 37) % 5) * 18}px`);
-    p.style.setProperty('--r', `${(i * 53) % 180}deg`);
-    p.style.setProperty('--t', `${(i % 4) * 40}ms`);
-    return p;
-  });
-  return h('span', { class: 'burst', 'aria-hidden': 'true' }, ...petals);
-}
+const scene = (s: State, state: string, label: string, note: string) =>
+  sceneOf(s.source?.toUpperCase() ?? '', s.target?.toUpperCase() ?? '', state, label, note);
 
 export function createView(doc: Document, on: Handlers) {
   const el = (id: string) => doc.getElementById(id) as HTMLElement;
@@ -158,9 +133,9 @@ export function createView(doc: Document, on: Handlers) {
       case 'done': {
         const stem = (s.file?.name ?? 'file').replace(/\.[^.]*$/, '') || 'file';
         return [h('div', { class: 'result' },
-          h('div', { class: 'seal', 'aria-hidden': 'true' }, burst(), h('span', { class: 'halo' }), h('span', { class: 'check' })),
+          seal(),
           h('p', { class: 'state' }, `${stem}.${s.target} is ready`),
-          h('p', { class: 'route', 'aria-hidden': 'true' }, h('span', {}, s.source?.toUpperCase() ?? ''), h('span', { class: 'arrow' }), h('span', {}, T)),
+          route(s.source?.toUpperCase() ?? '', T),
           s.warnings.length ? h('ul', { class: 'warn' }, ...s.warnings.map(w => h('li', {}, w))) : null,
           h('div', { class: 'actions' },
             h('a', { class: 'btn dl', href: s.downloadUrl ?? '#', download: true }, `Download ${T}`),
