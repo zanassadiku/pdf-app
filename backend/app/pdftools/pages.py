@@ -3,7 +3,7 @@ import re
 from app.errors import ConversionError
 
 MAX_PARTS = 2000
-_PART = re.compile(r"^(?:(\d+)|(\d+)-(\d*)|-(\d+))$")
+_PART = re.compile(r"^(?:([0-9]+)|([0-9]+)-([0-9]*)|-([0-9]+))$")
 _HELP = "Use page numbers like 1-3,5,8-."
 
 
@@ -39,7 +39,7 @@ def parse(text: str) -> list[tuple[int, int | None]]:
 def _expand(a: int, b: int | None, total: int) -> list[int]:
     b = total if b is None else b
     if max(a, b) > total:
-        raise ConversionError(f"Page {max(a, b)} doesn't exist: this PDF has {total} pages.")
+        raise ConversionError(f"Page {max(a, b)} doesn't exist: this PDF has {total} page{'' if total == 1 else 's'}.")
     return list(range(a - 1, b))
 
 

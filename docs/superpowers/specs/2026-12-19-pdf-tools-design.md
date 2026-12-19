@@ -68,7 +68,7 @@ Reuse the whole job system (Redis job store, RQ worker, SSE events, download, 1 
 
 ## Delivery plan
 
-Separate implementation plan (see `docs/superpowers/plans/2026-12-19-pdf-tools.md`, which carries rulings amending this spec: OCR page cap 300, thumbnails as a hidden `thumbnails` tool job, no duplicate pages in `organize`) (backend tools first, then web), executed with the same subagent-driven process, on the existing branch `feat/conversion-engine` after the glass-and-glow redesign has landed.
+A separate implementation plan, `docs/superpowers/plans/2026-12-19-pdf-tools.md`, covers backend tools first, then web. It also carries rulings that amend this spec: OCR page cap 300, thumbnails as a hidden `thumbnails` tool job, and no duplicate pages in `organize`. It is executed with the same subagent-driven process, on the existing branch `feat/conversion-engine` after the glass-and-glow redesign has landed.
 
 ## Decisions I made (change any)
 

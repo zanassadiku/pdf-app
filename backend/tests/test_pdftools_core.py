@@ -113,3 +113,62 @@ def test_make_zip(tmp_path):
 
     with zipfile.ZipFile(out) as z:
         assert z.namelist() == ["one.pdf", "two.pdf"] and z.read("two.pdf") == b"2"
+
+
+# ---- review fixes ----
+@pytest.mark.parametrize(
+    "raw",
+    [{"n": float("nan")}, {"n": float("inf")}, {"n": 2.7}, {"n": 10**40}, {"f": float("nan")}, {"f": float("-inf")},
+     {"f": 10**40}, {"n": "99999999999"}],
+)
+def test_validate_rejects_odd_numbers(raw):
+    with pytest.raises(options.OptionError):
+        options.validate(OPTS[:1] + OPTS[6:], raw)
+
+
+def test_validate_accepts_integral_float():
+    assert options.validate(OPTS[:1], {"n": 4.0}) == {"n": 4}
+
+
+def test_one_sided_range_messages():
+    only_max = (spec.Opt("a", "A", "int", max=5),)
+    only_min = (spec.Opt("b", "B", "int", min=2),)
+    with pytest.raises(options.OptionError, match="at most 5"):
+        options.validate(only_max, {"a": 9})
+    with pytest.raises(options.OptionError, match="at least 2"):
+        options.validate(only_min, {"b": 1})
+
+
+def test_whitespace_pages_is_default_and_unknown_is_generic():
+    assert options.validate(OPTS[3:4], {"pg": "   "}) == {"pg": ""}
+    with pytest.raises(options.OptionError) as ei:
+        options.validate(OPTS[:1], {"secret-key": 1})
+    assert str(ei.value) == "Unknown option." and "secret" not in str(ei.value)
+
+
+def test_long_password_and_c1_controls_rejected():
+    with pytest.raises(options.OptionError):
+        options.validate(OPTS[2:3], {"pw": "x" * 129})
+    for ch in ("\x85", "\u2028"):
+        with pytest.raises(options.OptionError):
+            options.validate(OPTS[5:6], {"t": "a" + ch})
+
+
+def test_pages_reject_unicode_digits_and_pluralise():
+    with pytest.raises(pages.PageSpecError):
+        pages.parse("\u0663")
+    with pytest.raises(ConversionError, match="1 page\\."):
+        pages.resolve("2", 1)
+
+
+def test_open_pdf_too_many_pages(tmp_path, monkeypatch):
+    monkeypatch.setattr(pdfio, "MAX_PAGES", 2)
+    with pytest.raises(ConversionError, match="more than 2 pages"):
+        pdfio.open_pdf(make_pdf(tmp_path / "m.pdf", 3))
+
+
+def test_make_zip_rejects_duplicate_names(tmp_path):
+    a = tmp_path / "a"
+    a.write_bytes(b"1")
+    with pytest.raises(ValueError):
+        pdfio.make_zip([(a, "x.pdf"), (a, "x.pdf")], tmp_path / "o.zip")

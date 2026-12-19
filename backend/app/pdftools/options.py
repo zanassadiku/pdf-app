@@ -1,9 +1,10 @@
+import math
 import re
 
 from app.pdftools import pages
 from app.pdftools.spec import Opt
 
-_CTRL = re.compile(r"[\x00-\x1f\x7f]")
+_CTRL = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 _INT = re.compile(r"-?[0-9]{1,9}")
 _FLOAT = re.compile(r"-?[0-9]{1,9}(\.[0-9]{1,9})?")
 
@@ -12,17 +13,36 @@ class OptionError(ValueError):
     pass
 
 
+MAX_MAGNITUDE = 10**9
+
+
+def _range_error(o: Opt) -> OptionError:
+    if o.min is not None and o.max is not None:
+        return OptionError(f"{o.label} must be between {o.min:g} and {o.max:g}.")
+    if o.min is not None:
+        return OptionError(f"{o.label} must be at least {o.min:g}.")
+    return OptionError(f"{o.label} must be at most {o.max:g}.")
+
+
 def _number(o: Opt, v, cast, pattern):
+    bad = OptionError(f"{o.label} must be a number.")
     if isinstance(v, bool):
-        raise OptionError(f"{o.label} must be a number.")
-    if isinstance(v, (int, float)):
-        n = cast(v)
-    elif isinstance(v, str) and pattern.fullmatch(v.strip()):
-        n = cast(v.strip())
-    else:
-        raise OptionError(f"{o.label} must be a number.")
+        raise bad
+    try:
+        if isinstance(v, (int, float)):
+            if isinstance(v, float) and (not math.isfinite(v) or (cast is int and v != int(v))):
+                raise bad
+            n = cast(v)
+        elif isinstance(v, str) and pattern.fullmatch(v.strip()):
+            n = cast(v.strip())
+        else:
+            raise bad
+    except (ValueError, OverflowError):
+        raise bad from None
+    if abs(n) > MAX_MAGNITUDE:
+        raise bad
     if (o.min is not None and n < o.min) or (o.max is not None and n > o.max):
-        raise OptionError(f"{o.label} must be between {o.min:g} and {o.max:g}.")
+        raise _range_error(o)
     return n
 
 
@@ -59,12 +79,13 @@ def validate(options: tuple[Opt, ...], raw: object) -> dict:
     if not isinstance(raw, dict):
         raise OptionError("Options must be a JSON object.")
     known = {o.name for o in options}
-    unknown = sorted(set(raw) - known)
-    if unknown:
-        raise OptionError(f"Unknown option: {unknown[0]}")
+    if set(raw) - known:
+        raise OptionError("Unknown option.")
     out: dict = {}
     for o in options:
         v = raw.get(o.name)
+        if o.kind == "pages" and isinstance(v, str):
+            v = v.strip()
         if v is None or v == "":
             if o.required:
                 raise OptionError(f"{o.label} is required.")

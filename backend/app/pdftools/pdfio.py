@@ -18,13 +18,22 @@ def open_pdf(path: Path, password: str = "") -> pikepdf.Pdf:
         ) from None
     except (pikepdf.PdfError, OSError, ValueError):
         raise ConversionError(NOT_PDF) from None
-    if len(pdf.pages) > MAX_PAGES:
+    try:
+        count = len(pdf.pages)
+    except (pikepdf.PdfError, ValueError):
+        pdf.close()
+        raise ConversionError(NOT_PDF) from None
+    if count > MAX_PAGES:
         pdf.close()
         raise ConversionError(f"This PDF has more than {MAX_PAGES} pages, which is too many for this tool.")
     return pdf
 
 
 def make_zip(entries: list[tuple[Path, str]], out: Path) -> Path:
+    """Zip (path, archive name) pairs; entry names must be unique."""
+    names = [n for _, n in entries]
+    if len(set(names)) != len(names):
+        raise ValueError("duplicate zip entry names")
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for path, name in entries:
             z.write(path, name)
