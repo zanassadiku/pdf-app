@@ -7,13 +7,13 @@ $mobile = Join-Path $root 'mobile'
 function Invoke-Step([string]$what, [scriptblock]$cmd) {
     Write-Host "==> $what"
     & $cmd
-    if ($LASTEXITCODE -ne 0) { Write-Error "$what failed (exit $LASTEXITCODE)"; exit 1 }
+    if ($LASTEXITCODE -ne 0) { throw "$what failed (exit $LASTEXITCODE)" }
 }
 
 $localProps = Join-Path $mobile 'android\local.properties'
 if (-not (Test-Path $localProps)) {
     $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
-    if (-not (Test-Path $sdk)) { Write-Error "Android SDK not found at $sdk (set ANDROID_HOME)"; exit 1 }
+    if (-not (Test-Path $sdk)) { throw "Android SDK not found at $sdk (set ANDROID_HOME)" }
     # local.properties is git-ignored; Gradle wants forward slashes (or escaped backslashes).
     Set-Content -Path $localProps -Encoding ASCII -Value ("sdk.dir=" + ($sdk -replace '\\', '/'))
 }

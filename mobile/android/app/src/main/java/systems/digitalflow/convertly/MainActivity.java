@@ -37,8 +37,13 @@ public class MainActivity extends BridgeActivity {
                 .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,
                     plainFileName(URLUtil.guessFileName(url, contentDisposition, mimeType)));
             request.addRequestHeader("User-Agent", userAgent);
-            ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(request);
-            Toast.makeText(this, "Saved to Downloads", Toast.LENGTH_SHORT).show();
+            try {
+                ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(request);
+                Toast.makeText(this, "Downloading to Downloads\u2026", Toast.LENGTH_SHORT).show();
+            } catch (SecurityException | IllegalStateException e) {
+                // e.g. Downloads folder unavailable: tell the user instead of crashing the app.
+                Toast.makeText(this, "Couldn\u2019t save the file to Downloads.", Toast.LENGTH_LONG).show();
+            }
         });
 
         // Capacitor core does not handle Back: step back through the web app's history, then leave.
