@@ -14,6 +14,14 @@ describe('manifest', () => {
   });
 });
 
+describe('content security policy', () => {
+  it('allows images from this origin only (no data: URLs: nothing in the app uses them)', () => {
+    const csp = /Content-Security-Policy "([^"]+)"/.exec(readFileSync('security.inc', 'utf8'))![1]!;
+    expect(csp).toContain("img-src 'self';");
+    expect(csp).not.toContain('data:');
+  });
+});
+
 describe('service worker', () => {
   function load() {
     const handlers: Record<string, (e: unknown) => void> = {};

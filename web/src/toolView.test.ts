@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createToolController } from './toolController';
 import type { ToolApi } from './toolController';
-import { compressTool, mergeTool, organizeTool, pdf, protectTool, removePagesTool } from './toolFixtures';
+import { compressTool, mergeTool, organizeTool, pdf, protectTool, removePagesTool, rotateTool } from './toolFixtures';
 import { addFiles, createToolStore, failed, jobUpdate, setPreview, start, uploaded } from './toolState';
 import type { ToolInfo } from './tools-types';
 import type { ToolState } from './toolState';
@@ -299,6 +299,31 @@ describe('page picker on the page tools', () => {
     expect(tile(1).querySelector('img')!.className).not.toMatch(/rot-/);
     type('order', '');
     expect([...root.querySelectorAll('.pgrid .pg:not(.deleted)')].map(li => Number((li as HTMLElement).dataset.page))).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('swapping the file starts the new picker full and clears the typed fields', () => {
+    const { store, ctl } = mount(organizeTool);
+    ctl.addFiles([pdf('a.pdf')]);
+    store.dispatch(ready(3));
+    type('order', '3,1,2');
+    type('rotations', '1:90');
+    ctl.addFiles([pdf('b.pdf')]);
+    expect(store.get().options).toEqual({ order: '', rotations: '' });
+    expect(input('order').value).toBe('');
+    expect(input('rotations').value).toBe('');
+    store.dispatch(setPreview({ status: 'ready', jobId: 't2', pageCount: 4, rendered: 4 }));
+    const kept = [...root.querySelectorAll('.pgrid .pg:not(.deleted)')].map(li => Number((li as HTMLElement).dataset.page));
+    expect(kept).toEqual([1, 2, 3, 4]);
+    expect(root.querySelector('.pgrid img[class*="rot-"]')).toBeNull();
+  });
+
+  it('rotate with nothing selected says every page will turn', () => {
+    const { store, ctl } = mount(rotateTool);
+    ctl.addFiles([pdf('a.pdf')]);
+    store.dispatch(ready(3));
+    expect(root.querySelector('.pgsum')!.textContent).toBe('All pages will turn');
+    tile(2).querySelector('button')!.click();
+    expect(root.querySelector('.pgsum')!.textContent).toBe('1 of 3 selected');
   });
 
   it('removing the file removes the picker; other tools never show one', () => {

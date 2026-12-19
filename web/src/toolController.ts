@@ -1,5 +1,5 @@
 import { ApiError, MSG } from './api';
-import { pickerModeFor } from './pagePicker';
+import { pickerModeFor, pickerOptionNames } from './pagePicker';
 import { addFiles, failed, hasValue, jobUpdate, moveFile, removeFile, reset, retry, setOption, setPreview, start, uploaded, uploadProgress } from './toolState';
 import type { ToolStore } from './toolState';
 import type { JobStatus } from './types';
@@ -27,7 +27,16 @@ export const THUMB_MAX_PAGES = 200;
 const count = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null);
 
 export function createToolController(store: ToolStore, api: ToolApi) {
-  const previews = pickerModeFor(store.get().tool.id) !== null;
+  const mode = pickerModeFor(store.get().tool.id);
+  const previews = mode !== null;
+  /** Picker-written options describe one file's pages: back to the defaults when that file goes. */
+  const resetPickerOptions = () => {
+    if (!mode) return;
+    for (const name of pickerOptionNames(mode)) {
+      const o = store.get().tool.options.find(x => x.name === name);
+      store.dispatch(setOption(name, o?.default ?? undefined));
+    }
+  };
   // Previews have their own generation token, so the run and the preview never cancel each other.
   let pgen = 0;
   let previewFile: File | null = null;
@@ -46,6 +55,7 @@ export function createToolController(store: ToolStore, api: ToolApi) {
     const files = store.get().files;
     const file = files.length === 1 ? files[0]! : null;
     if (file === previewFile) return;
+    if (previewFile) resetPickerOptions(); // the file they were picked on was swapped or removed
     cancelPreview();
     if (!file) {
       store.dispatch(setPreview({ status: 'none' }));

@@ -29,12 +29,19 @@ export const splitTool = base({
 
 export const removePagesTool = base({
   id: 'remove-pages', title: 'Remove pages',
-  options: [opt({ name: 'pages', label: 'Pages to remove', kind: 'pages', required: true, help: 'For example 2,4-6.' })],
+  options: [opt({ name: 'pages', label: 'Pages to remove', kind: 'pages', required: true, max_len: 4000, help: 'For example 2,4-6.' })],
+});
+export const rotateTool = base({
+  id: 'rotate', title: 'Rotate PDF',
+  options: [
+    opt({ name: 'angle', label: 'Rotate by', kind: 'select', default: '90', choices: ['90', '180', '270'] }),
+    opt({ name: 'pages', label: 'Pages', kind: 'pages', default: '', max_len: 4000, help: 'Leave empty to rotate every page.' }),
+  ],
 });
 export const organizeTool = base({
   id: 'organize', title: 'Organize PDF',
   options: [
-    opt({ name: 'order', label: 'Page order', kind: 'pages', default: '' }),
+    opt({ name: 'order', label: 'Page order', kind: 'pages', default: '', max_len: 4000 }),
     opt({ name: 'rotations', label: 'Rotations', kind: 'text', default: '', max_len: 4000 }),
   ],
 });

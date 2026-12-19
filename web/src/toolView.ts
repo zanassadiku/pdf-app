@@ -3,7 +3,7 @@ import { renderFileList } from './fileList';
 import { formatBytes } from './formats';
 import { play, setProgress } from './motion';
 import { renderOptions } from './optionsForm';
-import { createPagePicker, pickerModeFor } from './pagePicker';
+import { createPagePicker, pickerModeFor, pickerOptionNames } from './pagePicker';
 import type { PagePicker, PickerState } from './pagePicker';
 import { orderToSpec, parsePages, parseRotations, rotationsToSpec, toSpec } from './pageSpec';
 import { dropClick } from './pick';
@@ -216,7 +216,7 @@ export function createToolView(root: HTMLElement, ctl: ToolController, store: To
   }
 
   // ---- page picker ----
-  const pickNames = mode === 'organize' ? ['order', 'rotations'] : ['pages'];
+  const pickNames = mode ? pickerOptionNames(mode) : [];
   let picker: PagePicker | null = null;
   let pickerKey = '';
   /** Option text the picker and the form last agreed on; anything else was typed and is parsed back into the picker. */
@@ -247,8 +247,14 @@ export function createToolView(root: HTMLElement, ctl: ToolController, store: To
     return name === 'order' ? { order: pages } : { selected: pages };
   }
 
-  function renderPicker(s: ToolState) {
+  function renderPicker(s: ToolState, prev?: ToolState) {
     if (!pgBlock) return;
+    // Picker options changed from outside the form (reset when the file was swapped): show it in the typed fields.
+    for (const name of pickNames) {
+      if (!prev || prev.options[name] === s.options[name]) continue;
+      const field = optsWrap.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+      if (field && field.value !== str(s.options[name])) field.value = str(s.options[name]);
+    }
     const p = s.preview;
     const key = p.status === 'ready' ? `${p.jobId}|${p.pageCount}|${p.rendered}` : p.status;
     if (key !== pickerKey) {
@@ -262,7 +268,7 @@ export function createToolView(root: HTMLElement, ctl: ToolController, store: To
           Object.assign(initial, typed(name, synced[name]!, p.pageCount) ?? {});
         }
         picker = createPagePicker({
-          mode: mode!, pageCount: p.pageCount, rendered: p.rendered, initial, onChange: onPick,
+          mode: mode!, pageCount: p.pageCount, rendered: p.rendered, initial, onChange: onPick, emptyMeansAll: tool.id === 'rotate',
           thumbUrl: n => `/api/jobs/${encodeURIComponent(p.jobId)}/pages/${n}`,
         });
         pgBody.replaceChildren(picker.el);
@@ -361,7 +367,7 @@ export function createToolView(root: HTMLElement, ctl: ToolController, store: To
       if (prev?.phase === 'choosing' && s.phase === 'ready') play(run, 'wake');
     }
     renderOptionsIfNeeded(s, prev);
-    renderPicker(s);
+    renderPicker(s, prev);
     renderPanel(s);
     if (!prev || prev.phase !== s.phase) {
       status.textContent = statusText(s);

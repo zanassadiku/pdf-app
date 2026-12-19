@@ -18,6 +18,8 @@ export interface PagePickerOptions {
   thumbUrl: (n: number) => string;
   onChange: (state: PickerState) => void;
   initial?: Partial<PickerState>;
+  /** Select mode: an empty selection means every page (rotate), so the summary says so. */
+  emptyMeansAll?: boolean;
 }
 
 export interface PagePicker {
@@ -31,6 +33,9 @@ const MODES: Record<string, PickerMode> = { 'remove-pages': 'select', 'extract-p
 
 /** Which picker a tool gets, if any. */
 export const pickerModeFor = (toolId: string): PickerMode | null => MODES[toolId] ?? null;
+
+/** The tool options a picker writes. */
+export const pickerOptionNames = (mode: PickerMode): string[] => (mode === 'organize' ? ['order', 'rotations'] : ['pages']);
 
 export function createPagePicker(o: PagePickerOptions): PagePicker {
   const total = Math.max(0, Math.floor(o.pageCount));
@@ -128,7 +133,7 @@ export function createPagePicker(o: PagePickerOptions): PagePicker {
         li.classList.toggle('sel', on_);
         li.firstElementChild!.setAttribute('aria-pressed', String(on_));
       }
-      sum.textContent = `${selected.size} of ${total} selected`;
+      sum.textContent = !selected.size && o.emptyMeansAll ? 'All pages will turn' : `${selected.size} of ${total} selected`;
       return;
     }
     const inOrder = new Set(order);

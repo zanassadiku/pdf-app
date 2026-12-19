@@ -227,6 +227,27 @@ describe('createToolController', () => {
       expect(watches).toHaveLength(1);
     });
 
+    it('swapping the file resets the picker-owned options (organize: order and rotations)', () => {
+      const { store, ctl } = setup(organizeTool);
+      ctl.addFiles([pdf('a.pdf')]);
+      ctl.setOption('order', '3,1,2');
+      ctl.setOption('rotations', '1:90');
+      ctl.addFiles([pdf('b.pdf')]);
+      expect(store.get().options).toEqual({ order: '', rotations: '' });
+    });
+
+    it('swapping or removing the file resets pages; typed pages before any file are kept', () => {
+      const { store, ctl } = setup(removePagesTool);
+      ctl.setOption('pages', '2');
+      ctl.addFiles([pdf('a.pdf')]);
+      expect(store.get().options.pages).toBe('2');
+      ctl.addFiles([pdf('b.pdf')]);
+      expect(store.get().options.pages).toBeUndefined();
+      ctl.setOption('pages', '1-3');
+      ctl.removeFile(0);
+      expect(store.get().options.pages).toBeUndefined();
+    });
+
     it('destroy stops the preview job and ignores its callbacks', async () => {
       const { store, ctl, uploads, watches } = setup(removePagesTool);
       ctl.addFiles([pdf('a.pdf')]);
