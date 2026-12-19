@@ -4,7 +4,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if ! out=$(docker compose --profile tunnel up -d tunnel 2>&1); then
+echo "WARNING: starting the tunnel makes your converter PUBLIC at a trycloudflare.com URL."
+echo "Stop it with: docker compose stop tunnel"
+if ! out=$(docker compose --profile tunnel up -d --force-recreate tunnel 2>&1); then
   echo "$out" >&2
   exit 1
 fi

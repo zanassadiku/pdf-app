@@ -6,6 +6,8 @@ CF-Connecting-IP. If the header were honoured every request would look like a ne
 limit would never trip; ignoring it, the real peer IP is limited and a 429 must appear.
 Afterwards it waits for the rate-limit window to pass so later tests are not affected.
 
+Takes about 65 s. --limit must match the server's CONVERTER_RATE_LIMIT_PER_MINUTE (default 30).
+
 Usage: python scripts/check-realip.py [--base http://127.0.0.1:8080] [--limit 30]
 """
 import argparse

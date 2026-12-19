@@ -56,7 +56,7 @@ An optional Compose profile, `tunnel`, runs a Cloudflare quick tunnel (`cloudfla
 - Start it with `scripts/tunnel-url.sh` (Git Bash/Linux/macOS) or `scripts/tunnel-url.ps1` (PowerShell). The script prints a `https://<random>.trycloudflare.com` URL.
 - The URL **changes every time** the tunnel starts.
 - While it runs, the converter is **public** at that URL. The per-IP rate limits and the 1-hour file deletion still apply. Stop it when you are done: `docker compose stop tunnel`.
-- nginx restores the real client IP from `CF-Connecting-IP`, but only when the request comes from the cloudflared container (172.31.0.2); the header is ignored from any other source. `python scripts/check-realip.py --base http://127.0.0.1:8080` checks that a forged header does not bypass the rate limit.
+- nginx restores the real client IP from `CF-Connecting-IP`, but only when the request comes from the cloudflared container (172.31.0.2); the header is ignored from any other source. `python scripts/check-realip.py --base http://127.0.0.1:8080` checks that a forged header does not bypass the rate limit (takes about 65 s; pass `--limit N` if you changed `CONVERTER_RATE_LIMIT_PER_MINUTE` from 30).
 - Cloudflare's free plan caps request bodies at about 100 MB, lower than the app's 200 MB limit, so very large uploads fail through the tunnel.
 - The PC and Docker must be on for the phone to connect.
 
