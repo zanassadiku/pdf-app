@@ -24,6 +24,29 @@ Plain TypeScript bundled by esbuild; no framework. In `web/`: `npm ci && npm tes
 
 The suite needs the real tools (LibreOffice, pandoc, ffmpeg, poppler, librsvg), so run it in Docker; it should finish with no skips.
 
+## PDF tools
+
+Eighteen PDF tools run through the same queue and worker as the converters. `GET /api/tools` lists them; `POST /api/tools/<id>` takes one or more `files` plus a JSON `options` form field and returns a `job_id` to poll at `/api/jobs/<id>` like any conversion.
+
+- **Organize:** merge, split, remove-pages, extract-pages, organize (reorder), rotate
+- **Optimize:** compress, repair, ocr (PDF or image input; eng, deu, fra, spa, ita, por, nld)
+- **Edit:** page-numbers, watermark, crop
+- **Security:** protect, unlock
+- **Convert:** images-to-pdf, pdf-to-images, html-to-pdf, pdf-to-pdfa
+- A hidden `thumbnails` tool backs the page picker; its pages are served at `/api/jobs/<id>/pages/<n>`.
+
+**Lossless vs rewriting.** Organize, edit and security tools (merge, split, remove/extract/reorder, rotate, page numbers, watermark, crop, protect, unlock) only rearrange or annotate objects with pikepdf and do not re-encode your content. These may rewrite content: **compress** (Ghostscript re-encodes images), **repair** when it has to fall back to Ghostscript, **ocr** (rasterises/recompresses pages and adds a text layer) and **pdf-to-pdfa** (Ghostscript). PDF/A output is produced by Ghostscript and is **not validated by an independent validator** (e.g. veraPDF); do not rely on it for archival compliance without checking.
+
+**Passwords.** The password for protect/unlock is held in the job record in Redis until the job finishes, and until the record's TTL if no worker ever runs it. It is scrubbed (`options` replaced by `{}`) when the job ends, whether it succeeds or fails. Redis is on the internal network, not persisted (`--save ""`) and not published.
+
+**Limits.** 2000 pages per PDF; 50 megapixels per rendered page (pdf-to-images, thumbnails); merge takes at most 20 files; images-to-pdf at most 50 files; thumbnails cover the first 200 pages; OCR is limited to 300 pages. The total upload limit (`CONVERTER_MAX_UPLOAD_MB`) and the rate limit apply as for conversions.
+
+**Image size.** The PDF tools add Ghostscript, Tesseract (with language packs) and their dependencies to the backend image, an estimated 300-400 MB; the built image measures about 2 GB in total.
+
+**Adding a tool.** Write a `run(files, out_dir, opts, progress)` function that returns a `ToolResult`, then `register(ToolSpec(id, group, title, blurb, accepts, min_files, max_files, output, run, options=(Opt(...),)))` in a module under `backend/app/pdftools/`, and import that module in `backend/app/pdftools/__init__.py`. The API, option validation, password scrubbing and web UI pick it up from the registry.
+
+**Live check.** With the stack running: `docker compose exec -T api env SMOKE_BASE=http://172.30.0.10:8080 python - < scripts/smoke-tools.py` exercises every tool through nginx (it ends by tripping the rate limit, so wait a minute before re-running).
+
 ## Hardening in the Compose stack
 
 - `redis` is only on the internal `backend` network (not published to the host).
