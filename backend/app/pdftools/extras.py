@@ -1,0 +1,211 @@
+"""Conversion extras: images-to-pdf, pdf-to-images, html-to-pdf, pdf-to-pdfa."""
+import glob
+import io
+from pathlib import Path
+
+import img2pdf
+import pikepdf
+from PIL import Image, UnidentifiedImageError
+
+from app import pipeline, registry, tools
+from app.converters import images as images_mod
+from app.errors import ConversionError
+from app.pdftools import optimize, pages, pdfio
+from app.pdftools.spec import Opt, ToolResult, ToolSpec, register
+
+_PAGE_SIZES = {"a4": (595.2756, 841.8898), "letter": (612.0, 792.0)}  # points
+MAX_RENDER_PIXELS = 50_000_000
+_BAD_IMAGE = "We couldn't read one of these images."
+
+
+def _normalise_images(files: list[Path], out_dir: Path) -> tuple[list[Path], int]:
+    out: list[Path] = []
+    flattened = 0
+    for i, f in enumerate(files):
+        try:
+            with Image.open(f) as im:
+                if im.width * im.height > images_mod.MAX_PIXELS:
+                    raise ConversionError("An image has too many pixels to convert.")
+                if im.format == "JPEG" and im.mode in ("RGB", "L"):
+                    out.append(f)
+                    continue
+                im.seek(0)
+                rgba = im.convert("RGBA")
+        except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+            raise ConversionError(_BAD_IMAGE) from None
+        if rgba.getchannel("A").getextrema()[0] < 255:
+            flattened += 1
+        bg = Image.new("RGB", rgba.size, "white")
+        bg.paste(rgba, mask=rgba.getchannel("A"))
+        p = out_dir / f"norm-{i}.png"
+        bg.save(p)
+        out.append(p)
+    return out, flattened
+
+
+def _images_to_pdf(files, out_dir, opts, progress):
+    paths, flattened = _normalise_images(files, out_dir)
+    progress(30)
+    out = out_dir / "images.pdf"
+    try:
+        if opts["page_size"] == "fit":
+            out.write_bytes(img2pdf.convert([str(p) for p in paths], rotation=img2pdf.Rotation.ifvalid))
+        else:
+            base = _PAGE_SIZES[opts["page_size"]]
+            m = img2pdf.mm_to_pt(opts["margin"])
+            merged = pikepdf.new()
+            for p in paths:
+                with Image.open(p) as im:
+                    landscape = im.width > im.height
+                orient = opts["orientation"]
+                if orient == "auto":
+                    orient = "landscape" if landscape else "portrait"
+                size = tuple(sorted(base, reverse=(orient == "portrait")))
+                layout = img2pdf.get_layout_fun(size, border=(m, m), fit=img2pdf.FitMode.into)
+                data = img2pdf.convert(str(p), layout_fun=layout, rotation=img2pdf.Rotation.ifvalid)
+                with pikepdf.open(io.BytesIO(data)) as part:
+                    merged.pages.extend(part.pages)
+            merged.save(out)
+            merged.close()
+    except ConversionError:
+        raise
+    except (img2pdf.ImageOpenError, ValueError, OSError, pikepdf.PdfError, TypeError):
+        raise ConversionError(_BAD_IMAGE) from None
+    warnings = []
+    if flattened:
+        noun = "image had" if flattened == 1 else "images had"
+        warnings.append(f"{flattened} {noun} transparency, which was replaced with white.")
+    return ToolResult(out, warnings)
+
+
+def _pdf_to_images(files, out_dir, opts, progress):
+    src = files[0]
+    dpi, fmt = opts["dpi"], opts["format"]
+    with pdfio.open_pdf(src) as pdf:
+        total = len(pdf.pages)
+        sizes = []
+        for page in pdf.pages:
+            box = [float(v) for v in page.cropbox]
+            sizes.append((abs(box[2] - box[0]), abs(box[3] - box[1])))
+    spec_text = (opts.get("pages") or "").strip()
+    try:
+        idx = pages.resolve(spec_text, total) if spec_text else list(range(total))
+    except pages.PageSpecError as exc:
+        raise ConversionError(str(exc)) from None
+    for i in idx:
+        w, h = sizes[i]
+        if (w / 72 * dpi) * (h / 72 * dpi) > MAX_RENDER_PIXELS:
+            raise ConversionError("A page is too large to render at this resolution. Lower the DPI.")
+    ext = "png" if fmt == "png" else "jpg"
+    flag = "-png" if fmt == "png" else "-jpeg"
+    made: list[tuple[Path, str]] = []
+    for n, i in enumerate(idx):
+        prefix = out_dir / f"render-{n}"
+        cmd = ["pdftoppm", "-r", str(dpi), "-f", str(i + 1), "-l", str(i + 1), "-singlefile", flag]
+        if fmt == "jpg":
+            cmd += ["-jpegopt", "quality=92"]
+        tools.run(cmd + [str(src), str(prefix)])
+        produced = prefix.with_name(prefix.name + "." + ext)
+        if not produced.exists():
+            raise ConversionError("We couldn't render this PDF.")
+        made.append((produced, f"page-{i + 1:04d}.{ext}"))
+        progress(int(90 * (n + 1) / len(idx)))
+    if len(made) == 1:
+        out = out_dir / f"page.{ext}"
+        made[0][0].replace(out)
+        return ToolResult(out)
+    out = pdfio.make_zip(made, out_dir / "pages.zip")
+    for p, _ in made:
+        p.unlink(missing_ok=True)
+    return ToolResult(out)
+
+
+def _html_to_pdf(files, out_dir, opts, progress):
+    if "pdf" not in registry.targets_for("html"):
+        raise ConversionError("HTML to PDF isn't available on this server.")
+    res = pipeline.convert_file(files[0], "html", "pdf", out_dir, {}, on_progress=progress)
+    return ToolResult(res.path, list(res.warnings))
+
+
+def _icc_profile() -> str:
+    for pattern in ("/usr/share/ghostscript/*/iccprofiles/default_rgb.icc", "/usr/share/color/icc/ghostscript/*.icc"):
+        found = sorted(glob.glob(pattern))
+        if found:
+            return found[0]
+    raise ConversionError("PDF/A conversion isn't available on this server.")
+
+
+_PDFA_DEF = """%!
+/ICCProfile ({icc}) def
+[/_objdef {{icc_PDFA}} /type /stream /OBJ pdfmark
+[{{icc_PDFA}} <</N 3>> /PUT pdfmark
+[{{icc_PDFA}} ICCProfile (r) file /PUT pdfmark
+[/_objdef {{OutputIntent_PDFA}} /type /dict /OBJ pdfmark
+[{{OutputIntent_PDFA}} <<
+  /Type /OutputIntent
+  /S /GTS_PDFA1
+  /DestOutputProfile {{icc_PDFA}}
+  /OutputConditionIdentifier (sRGB)
+  /RegistryName (http://www.color.org)
+  /Info (sRGB)
+>> /PUT pdfmark
+[{{Catalog}} <</OutputIntents [ {{OutputIntent_PDFA}} ]>> /PUT pdfmark
+"""
+
+
+def _pdf_to_pdfa(files, out_dir, opts, progress):
+    src = files[0]
+    pdfio.open_pdf(src).close()
+    icc = _icc_profile()
+    def_ps = out_dir / "PDFA_def.ps"
+    def_ps.write_text(_PDFA_DEF.format(icc=icc.replace("\\", "/")), encoding="ascii")
+    out = out_dir / "pdfa.pdf"
+    progress(20)
+    try:
+        optimize.gs(src, out, [
+            "-dPDFA=2", "-dPDFACompatibilityPolicy=1", "-sColorConversionStrategy=RGB",
+            "-sProcessColorModel=DeviceRGB", f"--permit-file-read={icc}",
+        ], prefix_args=[str(def_ps)])
+        if not out.exists():
+            raise ConversionError("We couldn't convert this PDF to PDF/A.")
+        with pikepdf.open(out, allow_overwriting_input=True) as pdf:
+            meta = pdf.open_metadata(set_pikepdf_as_editor=False)
+            if meta.get("pdfaid:part") != "2":
+                meta["pdfaid:part"] = "2"
+                meta["pdfaid:conformance"] = "B"
+                pdf.save(out)
+    except (pikepdf.PdfError, OSError):
+        raise ConversionError("We couldn't convert this PDF to PDF/A.") from None
+    finally:
+        def_ps.unlink(missing_ok=True)
+    return ToolResult(out, ["Converted with Ghostscript; not independently validated against PDF/A."])
+
+
+register(ToolSpec(
+    id="images-to-pdf", group="convert", title="Images to PDF", blurb="Combine pictures into one PDF.",
+    accepts=("image",), min_files=1, max_files=50, ordered=True, output="pdf", run=_images_to_pdf, stem="images",
+    options=(
+        Opt("page_size", "Page size", "select", default="fit", choices=("fit", "a4", "letter")),
+        Opt("margin", "Margin (mm)", "int", default=0, min=0, max=50),
+        Opt("orientation", "Orientation", "select", default="auto", choices=("auto", "portrait", "landscape")),
+    ),
+))
+register(ToolSpec(
+    id="pdf-to-images", group="convert", title="PDF to images", blurb="Turn pages into PNG or JPG pictures.",
+    accepts=("pdf",), min_files=1, max_files=1, output="zip", run=_pdf_to_images,
+    note="Pages are rendered as pictures.",
+    options=(
+        Opt("format", "Format", "select", default="png", choices=("png", "jpg")),
+        Opt("dpi", "Resolution (DPI)", "int", default=150, min=72, max=300),
+        Opt("pages", "Pages", "pages", default="", help="Leave empty for all pages."),
+    ),
+))
+register(ToolSpec(
+    id="html-to-pdf", group="convert", title="HTML to PDF", blurb="Turn a web page file into a PDF.",
+    accepts=("html",), min_files=1, max_files=1, output="pdf", run=_html_to_pdf, suffix="",
+))
+register(ToolSpec(
+    id="pdf-to-pdfa", group="convert", title="PDF to PDF/A", blurb="Make an archive-ready PDF/A copy.",
+    accepts=("pdf",), min_files=1, max_files=1, output="pdf", run=_pdf_to_pdfa, suffix="_pdfa",
+    note="The file is rewritten to the PDF/A-2b archive standard.",
+))
