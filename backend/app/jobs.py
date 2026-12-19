@@ -25,8 +25,10 @@ OMITTED_WARNING = "(more warnings omitted)"
 MAX_TEXT_LEN = 200
 DEFAULT_STEM = "converted"
 
+MAX_META_BYTES = 2048
+
 _JSON_FIELDS = {"options", "warnings"}
-_UPDATABLE = {"status", "progress", "error", "output", "options", "warnings", "started_at"}
+_UPDATABLE = {"status", "progress", "error", "output", "options", "warnings", "started_at", "dst_fmt", "meta"}
 _FMT_RE = re.compile(r"^[a-z0-9]{1,10}$")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -109,9 +111,9 @@ def clean_error(value, settings: Settings | None = None) -> str:
     return _clean_text(text)
 
 
-def _dump_options(options: dict) -> str:
+def _dump_options(options: dict, limit: int = MAX_OPTIONS_BYTES) -> str:
     encoded = json.dumps(options)
-    if len(encoded.encode("utf-8")) > MAX_OPTIONS_BYTES:
+    if len(encoded.encode("utf-8")) > limit:
         raise ValueError("options too large")
     return encoded
 
@@ -133,6 +135,8 @@ def create_job(
     dst_fmt: str,
     options: dict,
     warnings: list[str],
+    tool: str = "",
+    max_options_bytes: int = MAX_OPTIONS_BYTES,
 ) -> None:
     _check_id(job_id)
     for fmt in (src_fmt, dst_fmt):
@@ -148,8 +152,10 @@ def create_job(
             "src_fmt": src_fmt,
             "dst_fmt": dst_fmt,
             "stem": safe_stem(filename),
-            "options": _dump_options(options),
+            "options": _dump_options(options, max_options_bytes),
             "warnings": _dump_warnings(warnings),
+            "tool": tool,
+            "meta": "{}",
             "error": "",
             "output": "",
             "expires_at": repr(time.time() + settings.job_ttl_seconds),
@@ -179,13 +185,15 @@ def get_job(
             return None
         job["progress"] = int(job["progress"])
         started_at = float(job["started_at"]) if job.get("started_at") else None
+        job["tool"] = job.get("tool", "")
+        job["meta"] = json.loads(job.get("meta") or "{}")
         for field in _JSON_FIELDS:
             job[field] = json.loads(job[field])
         if job["status"] not in STATUSES:
             raise ValueError("bad status")
-        if not isinstance(job["options"], dict) or not isinstance(job["warnings"], list):
+        if not isinstance(job["options"], dict) or not isinstance(job["warnings"], list) or not isinstance(job["meta"], dict):
             raise ValueError("bad json shape")
-        for field in ("src_fmt", "dst_fmt", "stem", "error", "output"):
+        for field in ("src_fmt", "dst_fmt", "stem", "error", "output", "tool"):
             if not isinstance(job[field], str):
                 raise ValueError("bad field")
     except (KeyError, ValueError, TypeError, AttributeError):
@@ -193,7 +201,7 @@ def get_job(
         return None
     result = {
         k: job[k]
-        for k in ("status", "progress", "src_fmt", "dst_fmt", "stem", "options", "warnings", "error", "output")
+        for k in ("status", "progress", "src_fmt", "dst_fmt", "stem", "options", "warnings", "error", "output", "tool", "meta")
     }
     if settings is not None and result["status"] == "processing" and started_at is not None:
         now = time.time() if now is None else now
@@ -217,6 +225,14 @@ def update_job(r: Redis, job_id: str, *, settings: Settings | None = None, **fie
             mapping[k] = _dump_options(v)
         elif k == "warnings":
             mapping[k] = _dump_warnings(v)
+        elif k == "dst_fmt":
+            if not isinstance(v, str) or not _FMT_RE.fullmatch(v):
+                raise ValueError("invalid format")
+            mapping[k] = v
+        elif k == "meta":
+            if not isinstance(v, dict):
+                raise ValueError("meta must be a dict")
+            mapping[k] = _dump_options(v, MAX_META_BYTES)
         elif k == "progress":
             try:
                 mapping[k] = max(0, min(100, int(v)))

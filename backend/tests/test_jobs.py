@@ -232,3 +232,24 @@ def test_job_dir_mode_private(settings):
     _, d = jobs.allocate(settings)
     if os.name != "nt":
         assert stat.S_IMODE(d.stat().st_mode) == 0o700
+
+
+def test_tool_and_meta_fields_roundtrip(settings, redis_client):
+    job_id, _ = jobs.allocate(settings)
+    jobs.create_job(redis_client, settings, job_id, filename="a.pdf", src_fmt="pdf", dst_fmt="pdf",
+                    options={}, warnings=[], tool="merge")
+    job = jobs.get_job(redis_client, job_id)
+    assert job["tool"] == "merge" and job["meta"] == {}
+    assert jobs.update_job(redis_client, job_id, meta={"pages": 3}, dst_fmt="zip")
+    job = jobs.get_job(redis_client, job_id)
+    assert job["meta"] == {"pages": 3} and job["dst_fmt"] == "zip"
+    with pytest.raises(ValueError):
+        jobs.update_job(redis_client, job_id, dst_fmt="../x")
+
+
+def test_old_records_without_tool_read_as_empty(settings, redis_client):
+    job_id, _ = jobs.allocate(settings)
+    jobs.create_job(redis_client, settings, job_id, filename="a.csv", src_fmt="csv", dst_fmt="json", options={}, warnings=[])
+    redis_client.hdel(f"job:{job_id}", "tool", "meta")
+    job = jobs.get_job(redis_client, job_id)
+    assert job["tool"] == "" and job["meta"] == {}

@@ -4,6 +4,7 @@ import time
 from redis import Redis
 
 from app import jobs, pipeline
+from app.pdftools import spec
 from app.config import Settings, get_settings
 from app.errors import ConversionError
 from app.tools import job_budget
@@ -37,6 +38,9 @@ def run_conversion(job_id: str, redis_client: Redis | None = None, settings: Set
         log.exception("could not load job")
         return
 
+    if job.get("tool"):
+        return _run_tool_job(r, job_id, job, directory, settings)
+
     src = directory / f"in.{job['src_fmt']}"
 
     def on_progress(p: int) -> None:
@@ -67,3 +71,42 @@ def run_conversion(job_id: str, redis_client: Redis | None = None, settings: Set
             src.unlink(missing_ok=True)
         except OSError:
             log.exception("could not delete input for job %s", job_id)
+
+
+def _run_tool_job(r: Redis, job_id: str, job: dict, directory, settings: Settings) -> None:
+    """Run a PDF tool. Options (which may hold passwords) are wiped from the store on every ending."""
+
+    def on_progress(p: int) -> None:
+        _record(r, job_id, settings, progress=max(5, min(p, 95)))
+
+    try:
+        _record(r, job_id, settings, status="processing", progress=5, started_at=time.time())
+        tool = spec.get(job["tool"])
+        if tool is None:
+            raise RuntimeError("unknown tool")
+        inputs = sorted(directory.glob("in-*"), key=lambda p: int(p.stem.split("-")[1]))
+        with job_budget(settings.job_budget_seconds):
+            result = tool.run(inputs, directory, job["options"], on_progress)
+        out = result.path
+        if out.is_symlink() or not out.is_file() or out.resolve().parent != directory.resolve():
+            raise RuntimeError("tool produced no valid output")
+        _record(
+            r, job_id, settings, status="done", progress=100, output=out.name, warnings=result.warnings,
+            meta=result.meta, dst_fmt=out.suffix.lstrip(".").lower(), options={},
+        )
+    except ConversionError as exc:
+        log.warning("tool job %s failed: %s", job_id, exc)
+        _record(r, job_id, settings, status="failed", error=str(exc), options={})
+    except Exception:
+        log.exception("tool job %s crashed", job_id)
+        _record(r, job_id, settings, status="failed", error=GENERIC_ERROR, options={})
+    except BaseException:
+        _record(r, job_id, settings, status="failed", error=TIMEOUT_ERROR, options={})
+        raise
+    finally:
+        _record(r, job_id, settings, options={})  # no-op if already scrubbed; covers any odd exit path
+        for path in directory.glob("in-*"):
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                log.exception("could not delete input for job %s", job_id)

@@ -5,7 +5,6 @@ import re
 import shutil
 import time
 from typing import Annotated
-from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, UploadFile
 from fastapi import Path as PathParam
@@ -13,7 +12,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 from redis import Redis
 
-from app import jobs, pipeline, registry
+from app import jobs, pipeline, registry, tools_api
+from app.api_common import BUSY, CHUNK, check_capacity, content_disposition, public_job, require_job
 from app.config import Settings, get_settings
 from app.deps import get_enqueue, get_redis, rate_limit
 from app.converters.images import MAX_DPI
@@ -27,7 +27,12 @@ JobId = Annotated[str, PathParam(pattern=jobs.JOB_ID_PATTERN)]
 
 router = APIRouter(prefix="/api")
 
-CHUNK = 1024 * 1024
+# Old private names kept as aliases (tests and monkeypatches may reference them).
+_check_capacity = check_capacity
+_public = public_job
+_require_job = require_job
+_content_disposition = content_disposition
+
 SSE_POLL_SECONDS = 0.5
 
 # Option allow-list: name -> parser. Unknown names are rejected; values are coerced to typed scalars.
@@ -137,36 +142,6 @@ def parse_options(raw: str) -> dict:
     return clean
 
 
-def _public(job_id: str, job: dict) -> dict:
-    body = {
-        "id": job_id,
-        "status": job["status"],
-        "progress": job["progress"],
-        "source_format": job["src_fmt"],
-        "target_format": job["dst_fmt"],
-        "warnings": job["warnings"],
-        "error": job["error"],
-    }
-    if job["status"] == "done":
-        body["download_url"] = f"/api/jobs/{job_id}/download"
-    return body
-
-
-def _require_job(r: Redis, job_id: str, settings: Settings) -> dict:
-    job = jobs.get_job(r, job_id, settings)  # validates the id with fullmatch; None for anything invalid
-    if job is None:
-        raise HTTPException(status_code=404, detail="Job not found or already expired.")
-    return job
-
-
-def _content_disposition(name: str) -> str:
-    ascii_name = re.sub(r'[^\x20-\x7e]|["\\]', "_", name)
-    header = f'attachment; filename="{ascii_name}"'
-    if ascii_name != name:
-        header += f"; filename*=UTF-8''{quote(name, safe='')}"
-    return header
-
-
 @router.get("/health")
 def health() -> dict:
     return {"status": "ok"}
@@ -195,27 +170,6 @@ def preview(source: str, target: str) -> dict:
     if source not in FORMATS or target not in registry.targets_for(source):
         raise HTTPException(status_code=400, detail=f"We can't convert {source.upper()} to {target.upper()}.")
     return {"source_format": source, "target_format": target, "warnings": pipeline.preview_warnings(source, target)}
-
-
-BUSY = "The service is busy right now. Please try again in a few minutes."
-
-
-def _check_capacity(r: Redis, settings: Settings) -> None:
-    settings.data_dir.mkdir(parents=True, exist_ok=True)
-    try:
-        free = shutil.disk_usage(settings.data_dir).free
-    except OSError:
-        free = None
-    if free is not None and free < settings.min_free_disk_mb * 1024 * 1024:
-        log.warning("refusing upload: low disk space")
-        raise HTTPException(status_code=503, detail=BUSY)
-    try:
-        queued = r.llen("rq:queue:conversions")
-    except Exception:  # noqa: BLE001 - if Redis is down, creating the job record fails with its own error
-        return
-    if queued >= settings.max_queue_length:
-        log.warning("refusing upload: queue is full")
-        raise HTTPException(status_code=503, detail=BUSY)
 
 
 def _size_cap(src_fmt: str, settings: Settings) -> int:
@@ -349,9 +303,11 @@ def job_download(
     path = (directory / job["output"]).resolve()
     if not job["output"] or path.parent != directory or not path.is_file():
         raise HTTPException(status_code=410, detail="The converted file has already been deleted.")
+    dst = job["dst_fmt"]
+    mime = FORMATS[dst].mime if dst in FORMATS else {"zip": "application/zip"}.get(dst, "application/octet-stream")
     return FileResponse(
         path,
-        media_type=FORMATS[job["dst_fmt"]].mime,
+        media_type=mime,
         headers={
             "Content-Disposition": _content_disposition(jobs.download_name(job["stem"], job["dst_fmt"])),
             "X-Content-Type-Options": "nosniff",
@@ -363,3 +319,4 @@ def job_download(
 
 app = FastAPI(title="Universal Converter API")
 app.include_router(router)
+app.include_router(tools_api.router)
