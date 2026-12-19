@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Starts the optional cloudflared quick tunnel and prints its URL.
+# WARNING: this makes the converter reachable at a PUBLIC https://*.trycloudflare.com URL until you stop it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if ! out=$(docker compose --profile tunnel up -d tunnel 2>&1); then
+  echo "$out" >&2
+  exit 1
+fi
+
+url=""
+for _ in $(seq 1 30); do
+  url=$(docker compose logs tunnel 2>&1 | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | head -n1 || true)
+  [ -n "$url" ] && break
+  sleep 2
+done
+
+if [ -z "$url" ]; then
+  echo "No tunnel URL after 60 s. Check: docker compose logs tunnel" >&2
+  exit 1
+fi
+echo "$url"
+echo "The converter is now PUBLIC at this URL. Stop it with: docker compose stop tunnel"
