@@ -14,13 +14,25 @@
   <script src="/theme-init.js"></script>
 </head>
 <body>
+  <div class="aurora" aria-hidden="true">
+    <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grain"></span>
+  </div>
   <a class="skip" href="#drop">Skip to content</a>
   <header class="hd">
-    <span class="logo" id="brand">Convert<i>ly</i></span>
+    <span class="logo" id="brand"><span class="mark" aria-hidden="true"></span><span>Convert<i>ly</i></span></span>
     <button class="link" id="theme" type="button"></button>
   </header>
   <main>
+    <section class="hero">
+      <p class="eyebrow">Documents <span aria-hidden="true">·</span> Images <span aria-hidden="true">·</span> Audio <span aria-hidden="true">·</span> Video <span aria-hidden="true">·</span> Data</p>
+      <h1 class="headline">Any file, <em>beautifully</em> converted.</h1>
+      <p class="sub">Drop it in, pick a format, download. Free, no account, and gone from the server within the hour.</p>
+    </section>
     <section class="drop" id="drop" aria-labelledby="drop-title">
+      <span class="ring" aria-hidden="true"></span>
+      <span class="drop-ico" id="drop-ico" aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="48" height="48" focusable="false"><path d="M24 31V13m0 0-7 7m7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 30v4a4 4 0 0 0 4 4h14a4 4 0 0 0 4-4v-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
       <h2 id="drop-title">Drop a file here</h2>
       <p id="drop-hint">Loading supported formats…</p>
       <p id="drop-note" role="status"></p>
@@ -32,7 +44,7 @@
     <section class="idx" id="index" aria-label="Supported formats" hidden></section>
     <section class="panel" id="panel" hidden></section>
   </main>
-  <footer class="foot">Converted on the server and deleted after one hour. No account.</footer>
+  <footer class="foot"><span class="dot" aria-hidden="true"></span>Converted on the server and deleted after one hour. No account.</footer>
   <script src="/app.js" defer></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
-const CACHE = 'shell-v1';
-const SHELL = ['/', '/styles.css', '/app.js', '/theme-init.js', '/manifest.webmanifest', '/icon.svg'];
+const CACHE = 'shell-v2';
+const SHELL = ['/', '/styles.css', '/app.js', '/theme-init.js', '/manifest.webmanifest', '/icon.svg', '/grain.svg'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
