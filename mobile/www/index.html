@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <title>Convertly</title>
+  <link rel="stylesheet" href="launcher.css">
+  <script src="launcher.js" defer></script>
+</head>
+<body>
+  <div class="aurora" aria-hidden="true"></div>
+  <main id="app" class="shell">
+    <header class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <h1>Convertly</h1>
+    </header>
+
+    <section id="form-view" class="card" aria-labelledby="form-title" hidden>
+      <h2 id="form-title">Connect to your computer</h2>
+      <form id="connect-form" novalidate>
+        <div class="field">
+          <label for="server">Server address</label>
+          <input id="server" name="server" type="url" inputmode="url" autocomplete="url" autocapitalize="off"
+                 autocorrect="off" spellcheck="false" enterkeyhint="go" aria-describedby="server-help server-error">
+          <p id="server-help" class="help">Paste the address your computer shows, e.g. https://….trycloudflare.com</p>
+          <p id="server-error" class="err"></p>
+        </div>
+        <button id="connect" class="btn" type="submit">Connect</button>
+      </form>
+    </section>
+
+    <section id="busy-view" class="card busy" aria-labelledby="busy-title" hidden>
+      <span class="spinner" aria-hidden="true"></span>
+      <h2 id="busy-title" tabindex="-1">Connecting…</h2>
+      <p class="help">Checking that your computer is reachable.</p>
+    </section>
+
+    <section id="error-view" class="card" aria-labelledby="error-title" hidden>
+      <h2 id="error-title" tabindex="-1">Can’t reach your server</h2>
+      <p class="help">Make sure your computer is on, Docker is running and the tunnel is started. The tunnel address changes every time it starts.</p>
+      <p id="error-addr" class="addr"></p>
+      <div class="actions">
+        <button id="retry" class="btn" type="button">Try again</button>
+        <button id="change" class="btn ghost" type="button">Change address</button>
+      </div>
+    </section>
+
+    <p id="status" class="sr" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>
