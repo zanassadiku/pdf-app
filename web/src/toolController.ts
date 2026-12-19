@@ -1,5 +1,6 @@
 import { ApiError, MSG } from './api';
-import { addFiles, failed, hasValue, jobUpdate, moveFile, removeFile, reset, retry, setOption, start, uploaded, uploadProgress } from './toolState';
+import { pickerModeFor } from './pagePicker';
+import { addFiles, failed, hasValue, jobUpdate, moveFile, removeFile, reset, retry, setOption, setPreview, start, uploaded, uploadProgress } from './toolState';
 import type { ToolStore } from './toolState';
 import type { JobStatus } from './types';
 
@@ -20,7 +21,78 @@ function payload(options: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(options).filter(([, v]) => hasValue(v)));
 }
 
+/** The server renders at most this many thumbnails (and refuses page URLs above it). */
+export const THUMB_MAX_PAGES = 200;
+
+const count = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null);
+
 export function createToolController(store: ToolStore, api: ToolApi) {
+  const previews = pickerModeFor(store.get().tool.id) !== null;
+  // Previews have their own generation token, so the run and the preview never cancel each other.
+  let pgen = 0;
+  let previewFile: File | null = null;
+  let stopPreview: (() => void) | null = null;
+
+  const cancelPreview = () => {
+    pgen++;
+    previewFile = null;
+    stopPreview?.();
+    stopPreview = null;
+  };
+
+  /** Keep the preview in step with the files: one PDF gets a background thumbnails job, anything else none. */
+  function syncPreview() {
+    if (!previews) return;
+    const files = store.get().files;
+    const file = files.length === 1 ? files[0]! : null;
+    if (file === previewFile) return;
+    cancelPreview();
+    if (!file) {
+      store.dispatch(setPreview({ status: 'none' }));
+      return;
+    }
+    previewFile = file;
+    const my = pgen;
+    const live = () => my === pgen;
+    const fail = () => {
+      if (!live()) return;
+      stopPreview?.();
+      stopPreview = null;
+      store.dispatch(setPreview({ status: 'failed' }));
+    };
+    store.dispatch(setPreview({ status: 'loading' }));
+    // No options, ever: in particular never a password. An encrypted PDF simply fails to preview.
+    const up = api.uploadTool('thumbnails', [file], {}, () => {});
+    let stopWatch: (() => void) | null = null;
+    stopPreview = () => { up.abort(); stopWatch?.(); };
+    up.promise
+      .then(({ job_id }) => {
+        if (!live()) return;
+        stopPreview = () => stopWatch?.();
+        stopWatch = api.watchJob(
+          job_id,
+          j => {
+            if (!live()) return;
+            if (j.status === 'failed') return fail();
+            if (j.status !== 'done') return;
+            const pageCount = count(j.meta?.page_count);
+            const rendered = count(j.meta?.rendered);
+            if (!pageCount || rendered === null) return fail();
+            stopPreview = null;
+            store.dispatch(setPreview({ status: 'ready', jobId: job_id, pageCount, rendered: Math.min(rendered, pageCount, THUMB_MAX_PAGES) }));
+          },
+          fail,
+        );
+        if (!live()) stopWatch();
+      })
+      .catch(fail);
+  }
+
+  const withPreview = <A extends unknown[]>(fn: (...a: A) => void) => (...a: A) => {
+    fn(...a);
+    syncPreview();
+  };
+
   // Generation token: every start/reset/retry bumps it, so callbacks from an older run do nothing.
   let gen = 0;
   let stopWatching: (() => void) | null = null;
@@ -67,7 +139,7 @@ export function createToolController(store: ToolStore, api: ToolApi) {
   }
 
   return {
-    addFiles(files: File[]) {
+    addFiles: withPreview((files: File[]) => {
       if (!files.length) return;
       const s = store.get();
       // A one-file tool swaps its file rather than refusing the new one.
@@ -75,8 +147,8 @@ export function createToolController(store: ToolStore, api: ToolApi) {
         store.dispatch(removeFile(0));
       }
       store.dispatch(addFiles(files));
-    },
-    removeFile: (index: number) => store.dispatch(removeFile(index)),
+    }),
+    removeFile: withPreview((index: number) => store.dispatch(removeFile(index))),
     moveFile: (from: number, to: number) => store.dispatch(moveFile(from, to)),
     setOption: (name: string, value: unknown) => store.dispatch(setOption(name, value)),
     start: start_,
@@ -87,11 +159,13 @@ export function createToolController(store: ToolStore, api: ToolApi) {
     },
     reset() {
       cancel();
+      cancelPreview();
       store.dispatch(reset());
     },
     /** Leaving the page: stop everything and forget files and passwords. */
     destroy() {
       cancel();
+      cancelPreview();
       store.dispatch(reset());
     },
   };

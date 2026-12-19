@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api';
 import { createToolController } from './toolController';
 import type { ToolApi } from './toolController';
-import { compressTool, mergeTool, pdf, protectTool } from './toolFixtures';
+import { compressTool, mergeTool, organizeTool, pdf, protectTool, removePagesTool } from './toolFixtures';
 import { createToolStore } from './toolState';
 import type { ToolInfo } from './tools-types';
 import type { JobStatus } from './types';
@@ -149,6 +149,109 @@ describe('createToolController', () => {
     ctl.addFiles([b!]);
     expect(store.get().files).toEqual([b]);
     expect(store.get().fileNote).toBeNull();
+  });
+
+  describe('page previews (thumbnails job)', () => {
+    it('choosing a PDF on remove-pages starts a thumbnails job with no options and records the result', async () => {
+      const { store, ctl, uploads, watches } = setup(removePagesTool);
+      ctl.addFiles([pdf('a.pdf')]);
+      expect(uploads).toHaveLength(1);
+      expect(uploads[0]).toMatchObject({ toolId: 'thumbnails', options: {} });
+      expect(uploads[0]!.files.map(f => f.name)).toEqual(['a.pdf']);
+      expect(store.get().preview).toEqual({ status: 'loading' });
+      expect(store.get().phase).toBe('choosing'); // the preview never blocks the tool
+      uploads[0]!.ok({ job_id: 't1' });
+      await flush();
+      expect(watches[0]!.id).toBe('t1');
+      watches[0]!.update(job({ id: 't1', status: 'done', meta: { page_count: 12, rendered: 12 } }));
+      expect(store.get().preview).toEqual({ status: 'ready', jobId: 't1', pageCount: 12, rendered: 12 });
+    });
+
+    it('a failed upload leaves the tool usable: typed pages still run', async () => {
+      const { store, ctl, uploads } = setup(removePagesTool);
+      ctl.addFiles([pdf('a.pdf')]);
+      uploads[0]!.fail(new ApiError(422, 'That PDF is password protected.'));
+      await flush();
+      expect(store.get().preview).toEqual({ status: 'failed' });
+      expect(store.get().error).toBeNull();
+      ctl.setOption('pages', '2,4');
+      ctl.start();
+      expect(uploads[1]).toMatchObject({ toolId: 'remove-pages', options: { pages: '2,4' } });
+    });
+
+    it('a failed or lost thumbnails job, or a bad meta, is a failed preview', async () => {
+      for (const end of ['failed', 'lost', 'badmeta'] as const) {
+        const { store, ctl, uploads, watches } = setup(removePagesTool);
+        ctl.addFiles([pdf('a.pdf')]);
+        uploads[0]!.ok({ job_id: 't1' });
+        await flush();
+        if (end === 'failed') watches[0]!.update(job({ status: 'failed', error: 'Encrypted.' }));
+        else if (end === 'lost') watches[0]!.lost('gone');
+        else watches[0]!.update(job({ status: 'done', meta: { page_count: 'x' } }));
+        expect(store.get().preview).toEqual({ status: 'failed' });
+        expect(store.get().phase).toBe('choosing');
+      }
+    });
+
+    it('rendered is capped at 200 and at the page count', async () => {
+      const { store, ctl, uploads, watches } = setup(removePagesTool);
+      ctl.addFiles([pdf('a.pdf')]);
+      uploads[0]!.ok({ job_id: 't1' });
+      await flush();
+      watches[0]!.update(job({ status: 'done', meta: { page_count: 500, rendered: 900 } }));
+      expect(store.get().preview).toMatchObject({ pageCount: 500, rendered: 200 });
+    });
+
+    it('other tools never ask for previews', () => {
+      const { ctl, uploads } = setup(compressTool);
+      ctl.addFiles([pdf('a.pdf')]);
+      expect(uploads).toHaveLength(0);
+    });
+
+    it('swapping the file abandons the old preview: its late callbacks are ignored', async () => {
+      const { store, ctl, uploads, watches } = setup(organizeTool);
+      ctl.addFiles([pdf('a.pdf')]);
+      uploads[0]!.ok({ job_id: 't1' });
+      await flush();
+      ctl.addFiles([pdf('b.pdf')]);
+      expect(watches[0]!.stop).toHaveBeenCalled();
+      expect(uploads[1]!.toolId).toBe('thumbnails');
+      expect(uploads[1]!.files.map(f => f.name)).toEqual(['b.pdf']);
+      watches[0]!.update(job({ status: 'done', meta: { page_count: 3, rendered: 3 } }));
+      expect(store.get().preview).toEqual({ status: 'loading' });
+      ctl.removeFile(0);
+      expect(uploads[1]!.abort).toHaveBeenCalled();
+      expect(store.get().preview).toEqual({ status: 'none' });
+      uploads[1]!.ok({ job_id: 't2' });
+      await flush();
+      expect(watches).toHaveLength(1);
+    });
+
+    it('destroy stops the preview job and ignores its callbacks', async () => {
+      const { store, ctl, uploads, watches } = setup(removePagesTool);
+      ctl.addFiles([pdf('a.pdf')]);
+      uploads[0]!.ok({ job_id: 't1' });
+      await flush();
+      ctl.destroy();
+      expect(watches[0]!.stop).toHaveBeenCalled();
+      watches[0]!.update(job({ status: 'done', meta: { page_count: 3, rendered: 3 } }));
+      expect(store.get().preview).toEqual({ status: 'none' });
+    });
+
+    it('a run and a retry keep the preview (same file)', async () => {
+      const { store, ctl, uploads, watches } = setup(removePagesTool);
+      ctl.addFiles([pdf('a.pdf')]);
+      uploads[0]!.ok({ job_id: 't1' });
+      await flush();
+      watches[0]!.update(job({ status: 'done', meta: { page_count: 4, rendered: 4 } }));
+      ctl.setOption('pages', '2');
+      ctl.start();
+      uploads[1]!.fail(new ApiError(500, 'Boom.'));
+      await flush();
+      ctl.retry();
+      expect(store.get().preview).toMatchObject({ status: 'ready', jobId: 't1' });
+      expect(uploads.filter(u => u.toolId === 'thumbnails')).toHaveLength(1);
+    });
   });
 
   it('destroy resets (clearing passwords) and silences callbacks', async () => {

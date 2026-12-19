@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createToolController } from './toolController';
 import type { ToolApi } from './toolController';
-import { compressTool, mergeTool, pdf, protectTool } from './toolFixtures';
-import { addFiles, createToolStore, failed, jobUpdate, start, uploaded } from './toolState';
+import { compressTool, mergeTool, organizeTool, pdf, protectTool, removePagesTool } from './toolFixtures';
+import { addFiles, createToolStore, failed, jobUpdate, setPreview, start, uploaded } from './toolState';
 import type { ToolInfo } from './tools-types';
 import type { ToolState } from './toolState';
 import { createToolView } from './toolView';
@@ -210,6 +210,118 @@ describe('createToolView', () => {
     expect(root.querySelector('input[name="password"]')).toBeNull();
     [...root.querySelectorAll('button')].find(b => b.textContent === 'Try again')!.click();
     expect(root.querySelector<HTMLInputElement>('input[name="password"]')!.value).toBe('pw');
+  });
+});
+
+describe('page picker on the page tools', () => {
+  const ready = (pageCount: number, rendered = pageCount) => setPreview({ status: 'ready', jobId: 't1', pageCount, rendered });
+  const tile = (n: number) => root.querySelector<HTMLElement>(`.pgrid [data-page="${n}"]`)!;
+  const input = (name: string) => root.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+  const type = (name: string, value: string) => {
+    input(name).value = value;
+    input(name).dispatchEvent(new Event('input'));
+  };
+
+  it('shows a loading line, then the picker; picking pages fills the typed field and enables Run', () => {
+    const { store, ctl } = mount(removePagesTool);
+    ctl.addFiles([pdf('a.pdf')]);
+    expect(root.querySelector('.pgnote')!.textContent).toBe('Loading page previews…');
+    expect(root.querySelector('.pgrid')).toBeNull();
+    store.dispatch(ready(12));
+    expect(root.querySelectorAll('.pgrid button.pgbtn')).toHaveLength(12);
+    expect(tile(12).querySelector('img')!.getAttribute('src')).toBe('/api/jobs/t1/pages/12');
+    expect(runBtn().disabled).toBe(true);
+    tile(2).querySelector('button')!.click();
+    tile(4).querySelector('button')!.click();
+    expect(store.get().options.pages).toBe('2,4');
+    expect(input('pages').value).toBe('2,4');
+    expect(runBtn().disabled).toBe(false);
+    // the typed field stays visible as the fallback
+    expect(input('pages').closest('[hidden]')).toBeNull();
+  });
+
+  it('typing a valid spec updates the selection; an invalid one leaves it alone', () => {
+    const { store, ctl } = mount(removePagesTool);
+    ctl.addFiles([pdf('a.pdf')]);
+    store.dispatch(ready(6));
+    type('pages', '1-3');
+    const pressed = () => [...root.querySelectorAll('.pgrid button.pgbtn[aria-pressed="true"]')].map(b => Number(b.closest<HTMLElement>('[data-page]')!.dataset.page));
+    expect(pressed()).toEqual([1, 2, 3]);
+    type('pages', '1-3,');
+    expect(pressed()).toEqual([1, 2, 3]);
+    type('pages', '5-');
+    expect(pressed()).toEqual([5, 6]);
+    expect(store.get().options.pages).toBe('5-'); // the typed text is sent as typed
+  });
+
+  it('typed text entered before the previews arrive becomes the initial selection', () => {
+    const { store, ctl } = mount(removePagesTool);
+    ctl.addFiles([pdf('a.pdf')]);
+    type('pages', '2');
+    store.dispatch(ready(3));
+    expect(tile(2).querySelector('button')!.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('a failed preview hides the picker and keeps the typed field, with a note', () => {
+    const { store, ctl } = mount(removePagesTool);
+    ctl.addFiles([pdf('a.pdf')]);
+    store.dispatch(setPreview({ status: 'failed' }));
+    expect(root.querySelector('.pgrid')).toBeNull();
+    expect(root.querySelector('.pgnote')!.textContent).toBe("Previews aren't available for this file.");
+    type('pages', '1');
+    expect(runBtn().disabled).toBe(false);
+  });
+
+  it('pages beyond the rendered count are placeholders, never requested', () => {
+    const { store, ctl } = mount(removePagesTool);
+    ctl.addFiles([pdf('a.pdf')]);
+    store.dispatch(ready(250, 200));
+    expect(root.querySelectorAll('.pgrid img')).toHaveLength(200);
+    expect(tile(201).querySelector('img')).toBeNull();
+    const srcs = [...root.querySelectorAll('.pgrid img')].map(i => Number(i.getAttribute('src')!.split('/').pop()));
+    expect(Math.max(...srcs)).toBe(200);
+  });
+
+  it('organize fills order and rotations with the original page numbers', () => {
+    const { store, ctl } = mount(organizeTool);
+    ctl.addFiles([pdf('a.pdf')]);
+    store.dispatch(ready(5));
+    const act = (n: number, a: string) => tile(n).querySelector<HTMLButtonElement>(`button[data-act="${a}"]`)!;
+    act(1, 'later').click();
+    act(4, 'del').click();
+    act(5, 'rl').click();
+    act(1, 'rr').click();
+    expect(store.get().options).toMatchObject({ order: '2,1,3,5', rotations: '1:90,5:-90' });
+    expect(input('order').value).toBe('2,1,3,5');
+    expect(input('rotations').value).toBe('1:90,5:-90');
+    type('rotations', '2:180');
+    expect(tile(2).querySelector('img')!.classList.contains('rot-180')).toBe(true);
+    expect(tile(1).querySelector('img')!.className).not.toMatch(/rot-/);
+    type('order', '');
+    expect([...root.querySelectorAll('.pgrid .pg:not(.deleted)')].map(li => Number((li as HTMLElement).dataset.page))).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('removing the file removes the picker; other tools never show one', () => {
+    const { store, ctl } = mount(removePagesTool);
+    ctl.addFiles([pdf('a.pdf')]);
+    store.dispatch(ready(3));
+    ctl.removeFile(0);
+    expect(root.querySelector('.pgrid')).toBeNull();
+    expect(root.querySelector('.pgnote')).toBeNull();
+    root.replaceChildren();
+    const c = mount(compressTool);
+    c.ctl.addFiles([pdf('a.pdf')]);
+    expect(root.querySelector('.pgblock')).toBeNull();
+  });
+
+  it('after destroy, picker clicks are ignored', () => {
+    const { store, ctl, view } = mount(removePagesTool);
+    ctl.addFiles([pdf('a.pdf')]);
+    store.dispatch(ready(3));
+    const b = tile(2).querySelector('button')!;
+    view.destroy();
+    b.click();
+    expect(store.get().options.pages).toBeUndefined();
   });
 });
 

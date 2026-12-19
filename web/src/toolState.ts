@@ -4,6 +4,13 @@ import type { JobStatus } from './types';
 
 export type ToolPhase = 'choosing' | 'ready' | 'uploading' | 'converting' | 'done' | 'failed';
 
+/** Page previews for the page tools: a background `thumbnails` job for the one chosen PDF. */
+export type PreviewState =
+  | { status: 'none' }
+  | { status: 'loading' }
+  | { status: 'ready'; jobId: string; pageCount: number; rendered: number }
+  | { status: 'failed' };
+
 export interface ToolState {
   phase: ToolPhase;
   tool: ToolInfo;
@@ -20,6 +27,7 @@ export interface ToolState {
   fileNote: string | null;
   /** Output format reported by the job (e.g. "pdf", "zip"), once known. */
   output: string | null;
+  preview: PreviewState;
 }
 
 export type ToolAction =
@@ -33,7 +41,8 @@ export type ToolAction =
   | { type: 'jobUpdate'; job: JobStatus }
   | { type: 'failed'; message: string }
   | { type: 'retry' }
-  | { type: 'reset' };
+  | { type: 'reset' }
+  | { type: 'preview'; preview: PreviewState };
 
 export const addFiles = (files: File[]): ToolAction => ({ type: 'addFiles', files });
 export const removeFile = (index: number): ToolAction => ({ type: 'removeFile', index });
@@ -46,6 +55,7 @@ export const jobUpdate = (job: JobStatus): ToolAction => ({ type: 'jobUpdate', j
 export const failed = (message: string): ToolAction => ({ type: 'failed', message });
 export const retry = (): ToolAction => ({ type: 'retry' });
 export const reset = (): ToolAction => ({ type: 'reset' });
+export const setPreview = (preview: PreviewState): ToolAction => ({ type: 'preview', preview });
 
 export function defaultOptions(tool: ToolInfo): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -56,6 +66,7 @@ export function defaultOptions(tool: ToolInfo): Record<string, unknown> {
 export const initialToolState = (tool: ToolInfo): ToolState => ({
   phase: 'choosing', tool, files: [], options: defaultOptions(tool), progress: 0, error: null,
   jobId: null, downloadUrl: null, warnings: [], meta: {}, fileNote: null, output: null,
+  preview: { status: 'none' },
 });
 
 /** True when a value counts as "filled in" for a required option. */
@@ -133,6 +144,8 @@ export function reduce(s: ToolState, a: ToolAction): ToolState {
       return s.phase === 'failed' ? settle({ ...s, error: null, progress: 0, jobId: null }) : s;
     case 'reset':
       return initialToolState(s.tool);
+    case 'preview':
+      return { ...s, preview: a.preview };
   }
 }
 

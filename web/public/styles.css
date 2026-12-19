@@ -595,3 +595,98 @@ a.tcard:active { transform: translateY(0) scale(.98); transition-duration: .12s;
 @media (prefers-reduced-motion: reduce) {
   .fitem.dragging { transform: none; }
 }
+
+/* ---------- Page picker (organize, remove, extract, rotate) ---------- */
+.fblock:not([hidden]) ~ .pgblock:not([hidden]), .fblock:not([hidden]) ~ .oblock { margin-top: 1.5rem; padding-top: 1.3rem; border-top: 1px solid color-mix(in srgb, var(--line) 85%, transparent); }
+.pgnote { display: flex; align-items: center; gap: .6rem; margin: 0; font-size: .9rem; color: var(--ink-2); }
+.pgnote::before { content: ""; flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: var(--brass); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brass) 22%, transparent); }
+.pgnote.loading::before { background: var(--berry); animation: breathe 1.4s ease-in-out infinite; }
+.pgwarn { margin: .8rem 0 0; font-size: .88rem; font-weight: 600; color: var(--berry); }
+.pgbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .6rem; margin-bottom: .9rem; }
+.btn.sm { margin-top: 0; min-height: 40px; padding: .45rem 1.05rem; font-size: .86rem; }
+.pgsum { margin: 0 0 0 auto; font: 600 .74rem/1 var(--mono); letter-spacing: .06em; color: var(--mute); white-space: nowrap; }
+.pghint { flex: 1 1 16rem; margin: 0; font-size: .86rem; color: var(--mute); }
+.pgrid {
+  list-style: none; margin: 0; padding: .4rem; display: grid; gap: .8rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr));
+  max-height: min(72vh, 44rem); overflow-y: auto; overscroll-behavior: contain;
+  border-radius: var(--r-sm); background: color-mix(in srgb, var(--line) 22%, transparent);
+}
+.pk-organize .pgrid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.75rem), 1fr)); }
+.pg { position: relative; min-width: 0; }
+.thumb { display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 8px; overflow: hidden; }
+/* Square box + object-fit: a turned page still fits, and the turn is a class (never a style attribute). */
+.pgimg { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 3px 6px var(--shadow)); transition: transform .4s var(--spring), opacity .25s ease; }
+.pgimg.ph {
+  display: grid; place-items: center; width: 70%; height: 90%; font: 600 1.1rem/1 var(--mono); color: var(--mute);
+  background: var(--card); border: 1px dashed var(--mute); border-radius: 6px; filter: none;
+}
+.rot-90 { transform: rotate(90deg); }
+.rot-180 { transform: rotate(180deg); }
+.rot-270 { transform: rotate(270deg); }
+.pgno { font: 600 .76rem/1 var(--mono); color: var(--mute); }
+
+/* Select mode: each page is a toggle button. Selected: berry ring and a check mark. */
+.pgbtn {
+  display: flex; flex-direction: column; align-items: center; gap: .45rem; width: 100%; padding: .5rem .5rem .6rem; cursor: pointer;
+  font: inherit; color: var(--ink-2); border-radius: var(--r-sm); border: 1px solid var(--mute);
+  background: color-mix(in srgb, var(--card) 60%, transparent);
+  transition: transform .35s var(--spring), border-color .2s ease, box-shadow .25s var(--ease), background-color .25s ease;
+}
+.pgbtn:hover { transform: translateY(-2px); border-color: var(--berry); box-shadow: 0 12px 22px -16px var(--shadow); }
+.pgbtn:active { transform: scale(.97); }
+.pg.sel .pgbtn { border-color: var(--berry); box-shadow: 0 0 0 2px var(--berry), 0 12px 24px -16px var(--shadow); background: color-mix(in srgb, var(--rose) 16%, var(--card)); }
+.pg.sel .pgno { color: var(--berry); }
+.tick {
+  position: absolute; top: .35rem; right: .35rem; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--grad); box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--berry) 80%, transparent);
+  opacity: 0; transform: scale(.4); transition: opacity .2s ease, transform .35s var(--spring);
+}
+.tick::after { content: ""; position: absolute; left: 9px; top: 5px; width: 6px; height: 11px; border: solid var(--on-berry); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.pg.sel .tick { opacity: 1; transform: none; }
+
+/* Organize mode: draggable cards with move, turn and remove buttons. */
+.pg.org {
+  display: flex; flex-direction: column; gap: .45rem; padding: .5rem; border-radius: var(--r-sm); cursor: grab;
+  background: color-mix(in srgb, var(--card) 72%, transparent); border: 1px solid color-mix(in srgb, var(--line) 90%, transparent);
+  box-shadow: inset 0 1px 0 var(--hi), 0 8px 22px -18px var(--shadow);
+  transition: border-color .25s ease, opacity .25s ease, box-shadow .3s var(--ease);
+}
+.pg.org:hover, .pg.org:focus-within { border-color: color-mix(in srgb, var(--berry) 55%, var(--line)); }
+.pg.org.dragging { opacity: .45; cursor: grabbing; }
+.pg.org.over-before::before, .pg.org.over-after::after { /* glowing insertion line beside the target */
+  content: ""; position: absolute; top: .6rem; bottom: .6rem; width: 3px; border-radius: 3px; background: var(--grad);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--berry) 70%, transparent);
+}
+.pg.org.over-before::before { left: -7px; }
+.pg.org.over-after::after { right: -7px; }
+.pgfoot { display: flex; flex-direction: column; align-items: center; gap: .45rem; }
+.pgact { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem; }
+.pgact .ib { width: 34px; height: 34px; }
+.ib.left::before, .ib.right::before { width: 8px; height: 8px; border: solid currentColor; border-width: 2px 0 0 2px; }
+.ib.left::before { transform: translate(-25%, -50%) rotate(-45deg); }
+.ib.right::before { transform: translate(-75%, -50%) rotate(135deg); }
+/* Turn arrows: an open ring with an arrowhead at one end. */
+.ib.rl::before, .ib.rr::before { width: 13px; height: 13px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; transform: translate(-50%, -45%); }
+.ib.rl::after, .ib.rr::after { width: 0; height: 0; border: 4px solid transparent; top: calc(50% - 8px); }
+/* Clockwise: the head sits on the left end of the ring, pointing up; anticlockwise mirrors it. */
+.ib.rl::after { border-left: 6px solid currentColor; left: calc(50% + 1px); transform: rotate(35deg); }
+.ib.rr::after { border-right: 6px solid currentColor; left: calc(50% - 11px); transform: rotate(-35deg); }
+.restore {
+  min-height: 34px; padding: 0 .95rem; cursor: pointer; font: 600 .8rem/1 var(--sans); letter-spacing: .03em; color: var(--berry);
+  background: color-mix(in srgb, var(--card) 55%, transparent); border: 1px solid var(--mute); border-radius: 999px;
+}
+.restore:hover { border-color: var(--berry); }
+.pg.deleted { cursor: default; border-style: dashed; border-color: var(--mute); background: transparent; box-shadow: none; }
+.pg.deleted .thumb { opacity: .35; filter: grayscale(1); }
+.pg.deleted .pgno { text-decoration: line-through; }
+@media (pointer: coarse) { .pgact .ib, .restore { min-width: 44px; min-height: 44px; } .pgact .ib { height: 44px; } .btn.sm { min-height: 44px; } }
+@media (max-width: 520px) {
+  /* No nested scrolling on phones: the page itself scrolls. */
+  .pgrid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 5.6rem), 1fr)); gap: .55rem; padding: .3rem; max-height: none; overflow: visible; }
+  .pk-organize .pgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pgsum { margin-left: 0; flex-basis: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pgbtn:hover, .pgbtn:active { transform: none; }
+}

@@ -165,3 +165,46 @@ test('compress: choose a level, run and download', async ({ page }) => {
   const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
   expect(readFileSync((await download.path())!).subarray(0, 5).toString()).toBe('%PDF-');
 });
+
+/** Page count of a PDF: the /Count of its page tree root (ours and pikepdf's outputs keep one root /Pages). */
+async function pageCount(bytes: Buffer): Promise<number> {
+  const counts = [...bytes.toString('latin1').matchAll(/\/Count\s+(\d+)/g)].map(m => Number(m[1]));
+  return Math.max(...counts);
+}
+
+test('remove pages: pick 2 and 4 from thumbnails, run, the download has 10 of 12 pages', async ({ page }) => {
+  await page.goto('/#/t/remove-pages');
+  await page.locator('#view-app input[type="file"]').setInputFiles([pdfFile('twelve.pdf', 12)]);
+  const grid = page.getByRole('list', { name: 'Pages' });
+  await expect(grid.getByRole('button')).toHaveCount(12, { timeout: 60_000 });
+  await expect(grid.getByRole('img', { name: 'Page 12' })).toHaveJSProperty('complete', true);
+  await grid.getByRole('button', { name: 'Page 2' }).click();
+  const four = grid.getByRole('button', { name: 'Page 4' });
+  await four.focus();
+  await page.keyboard.press('Space'); // keyboard toggles exactly once
+  await expect(four).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Pages to remove')).toHaveValue('2,4');
+  await page.getByRole('button', { name: 'Remove pages' }).click();
+  const link = page.getByRole('link', { name: 'Download PDF' });
+  await expect(link).toBeVisible({ timeout: 90_000 });
+  const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+  expect(await pageCount(readFileSync((await download.path())!))).toBe(10);
+});
+
+test('organize: reorder and rotate with the picker buttons, typed fields follow', async ({ page }) => {
+  await page.goto('/#/t/organize');
+  await page.locator('#view-app input[type="file"]').setInputFiles([pdfFile('three.pdf', 3)]);
+  await expect(page.getByRole('button', { name: 'Move page 1 later' })).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('button', { name: 'Move page 1 later' }).click();
+  await page.getByRole('button', { name: 'Rotate page 3 right' }).click();
+  await page.getByRole('button', { name: 'Remove page 2' }).click();
+  await expect(page.getByLabel('Page order')).toHaveValue('1,3');
+  await expect(page.getByLabel('Rotations')).toHaveValue('3:90');
+  await page.getByRole('button', { name: 'Organize PDF' }).click();
+  const link = page.getByRole('link', { name: 'Download PDF' });
+  await expect(link).toBeVisible({ timeout: 90_000 });
+  const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+  const bytes = readFileSync((await download.path())!);
+  expect(await pageCount(bytes)).toBe(2);
+  expect(bytes.toString('latin1')).toMatch(/\/Rotate 90/);
+});

@@ -3,6 +3,9 @@ import { renderFileList } from './fileList';
 import { formatBytes } from './formats';
 import { play, setProgress } from './motion';
 import { renderOptions } from './optionsForm';
+import { createPagePicker, pickerModeFor } from './pagePicker';
+import type { PagePicker, PickerState } from './pagePicker';
+import { orderToSpec, parsePages, parseRotations, rotationsToSpec, toSpec } from './pageSpec';
 import { dropClick } from './pick';
 import { route, scene, seal } from './scene';
 import type { ToolController } from './toolController';
@@ -30,6 +33,7 @@ const extOf = (f: File | undefined) => (/\.([a-z0-9]{1,5})$/i.exec(f?.name ?? ''
 const editing = (s: ToolState) => s.phase === 'choosing' || s.phase === 'ready';
 const out = (s: ToolState) => (s.output ?? 'pdf').toUpperCase();
 const fromLabel = (s: ToolState) => (s.files.length > 1 ? `${s.files.length}×${extOf(s.files[0])}` : extOf(s.files[0]));
+const str = (v: unknown) => (v === undefined || v === null ? '' : String(v));
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function whyNot(s: ToolState): string {
@@ -75,11 +79,19 @@ export function createToolView(root: HTMLElement, ctl: ToolController, store: To
   const orderHint = h('p', { class: 'ohint' }, 'Drag to reorder, or use the arrows. Files are used top to bottom.');
   const filesWrap = h('div', { class: 'fwrap' });
   const filesBlock = h('div', { class: 'fblock' }, h('div', { class: 'bhead' }, h('h2', { class: 'blabel' }, 'Files'), count), orderHint, filesWrap);
+  // Page picker (remove/extract/rotate: select; organize: order + rotations). The typed fields stay as the fallback.
+  const mode = pickerModeFor(tool.id);
+  const pgBody = h('div', { class: 'pgbody' });
+  const pgWarn = h('p', { class: 'pgwarn', hidden: true });
+  const pgBlock = mode
+    ? h('div', { class: 'pgblock', hidden: true },
+      h('div', { class: 'bhead' }, h('h2', { class: 'blabel' }, 'Pages')), pgBody, pgWarn)
+    : null;
   const optsWrap = h('div', { class: 'owrap' });
   const optsBlock = h('div', { class: 'oblock', hidden: !tool.options.length }, h('div', { class: 'bhead' }, h('h2', { class: 'blabel' }, 'Options')), optsWrap);
   const why = h('p', { class: 'why', id: `why-${tool.id}` });
   const run = h('button', { class: 'btn go run', type: 'button', 'aria-describedby': why.id, onclick: () => ctl.start() }, tool.title);
-  const bench = h('section', { class: 'bench', 'aria-label': `${tool.title} settings` }, filesBlock, optsBlock, h('div', { class: 'actions runbar' }, run, why));
+  const bench = h('section', { class: 'bench', 'aria-label': `${tool.title} settings` }, filesBlock, pgBlock, optsBlock, h('div', { class: 'actions runbar' }, run, why));
 
   const panel = h('section', { class: 'panel tpanel', hidden: true });
   const status = h('div', { class: 'sr tstatus', role: 'status', 'aria-live': 'polite' });
@@ -203,6 +215,76 @@ export function createToolView(root: HTMLElement, ctl: ToolController, store: To
     optsWrap.replaceChildren(renderOptions(tool.options, s.options, (name, value) => ctl.setOption(name, value)));
   }
 
+  // ---- page picker ----
+  const pickNames = mode === 'organize' ? ['order', 'rotations'] : ['pages'];
+  let picker: PagePicker | null = null;
+  let pickerKey = '';
+  /** Option text the picker and the form last agreed on; anything else was typed and is parsed back into the picker. */
+  const synced: Record<string, string> = {};
+
+  /** Picker -> option value and the typed field (the form owns its inputs, so its value is written here). */
+  const send = (name: string, value: string) => {
+    synced[name] = value;
+    const field = optsWrap.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+    if (field && field.value !== value) field.value = value;
+    if (str(store.get().options[name]) !== value) ctl.setOption(name, value);
+  };
+  const onPick = (p: PickerState) => {
+    if (mode === 'organize') {
+      send('order', orderToSpec(p.order));
+      send('rotations', rotationsToSpec(p.rotations));
+    } else send('pages', toSpec(p.selected));
+  };
+
+  /** Typed text -> picker state; null when the text isn't valid (the picker is then left as it was). */
+  function typed(name: string, text: string, total: number): Partial<PickerState> | null {
+    if (name === 'rotations') {
+      const rotations = parseRotations(text, total);
+      return rotations && { rotations };
+    }
+    const pages = parsePages(text, total);
+    if (!pages) return null;
+    return name === 'order' ? { order: pages } : { selected: pages };
+  }
+
+  function renderPicker(s: ToolState) {
+    if (!pgBlock) return;
+    const p = s.preview;
+    const key = p.status === 'ready' ? `${p.jobId}|${p.pageCount}|${p.rendered}` : p.status;
+    if (key !== pickerKey) {
+      pickerKey = key;
+      picker?.destroy();
+      picker = null;
+      if (p.status === 'ready') {
+        const initial: Partial<PickerState> = {};
+        for (const name of pickNames) {
+          synced[name] = str(s.options[name]);
+          Object.assign(initial, typed(name, synced[name]!, p.pageCount) ?? {});
+        }
+        picker = createPagePicker({
+          mode: mode!, pageCount: p.pageCount, rendered: p.rendered, initial, onChange: onPick,
+          thumbUrl: n => `/api/jobs/${encodeURIComponent(p.jobId)}/pages/${n}`,
+        });
+        pgBody.replaceChildren(picker.el);
+      } else if (p.status === 'loading' || p.status === 'failed') {
+        pgBody.replaceChildren(h('p', { class: `pgnote ${p.status}` },
+          p.status === 'loading' ? 'Loading page previews…' : "Previews aren't available for this file."));
+      } else pgBody.replaceChildren();
+    } else if (picker && p.status === 'ready') {
+      for (const name of pickNames) {
+        const text = str(s.options[name]);
+        if (text === synced[name]) continue;
+        synced[name] = text;
+        const next = typed(name, text, p.pageCount);
+        if (next) picker.update(next);
+      }
+    }
+    pgBlock.hidden = p.status === 'none';
+    const tooLong = tool.options.find(o => pickNames.includes(o.name) && str(s.options[o.name]).length > o.max_len);
+    pgWarn.hidden = !tooLong;
+    pgWarn.textContent = tooLong ? `${tooLong.label} is too long to send. Pick fewer separate pages, or type ranges instead.` : '';
+  }
+
   function buildPanel(s: ToolState): Node[] {
     switch (s.phase) {
       case 'uploading': {
@@ -279,6 +361,7 @@ export function createToolView(root: HTMLElement, ctl: ToolController, store: To
       if (prev?.phase === 'choosing' && s.phase === 'ready') play(run, 'wake');
     }
     renderOptionsIfNeeded(s, prev);
+    renderPicker(s);
     renderPanel(s);
     if (!prev || prev.phase !== s.phase) {
       status.textContent = statusText(s);
@@ -293,6 +376,8 @@ export function createToolView(root: HTMLElement, ctl: ToolController, store: To
     destroy() {
       unsubscribe();
       doc.removeEventListener('paste', onPaste);
+      picker?.destroy();
+      picker = null;
       ctl.destroy();
     },
   };
