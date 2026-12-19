@@ -60,6 +60,69 @@ An optional Compose profile, `tunnel`, runs a Cloudflare quick tunnel (`cloudfla
 - Cloudflare's free plan caps request bodies at about 100 MB, lower than the app's 200 MB limit, so very large uploads fail through the tunnel.
 - The PC and Docker must be on for the phone to connect.
 
+## Android app
+
+`mobile/` holds "Convertly", a thin Capacitor shell. It bundles only a small launcher page; after you enter the server address, the WebView opens your tunnel URL and the normal web UI is served from there. Nothing is converted on the phone. The app stores only the server URL.
+
+**Prerequisites on the PC:** the Docker stack is running and the tunnel is up (see "Phone access via a tunnel"). The phone must be able to reach the internet.
+
+**Build.** No SDK or JDK is installed by the scripts. They need an Android SDK with platform 34 and build-tools 34, plus JDK 21, already on the machine.
+
+- Windows: `powershell -File scripts\build-apk.ps1`
+- Git Bash/Linux/macOS: `scripts/build-apk.sh` (only syntax-checked so far, not run end to end)
+
+The APK is written to `mobile/dist/convertly-debug.apk` (about 8 MB, git-ignored) and its size and sha256 are printed.
+
+**Install.**
+
+- With USB debugging: `adb install -r mobile/dist/convertly-debug.apk`
+- Or copy the APK to the phone and open it; allow "install unknown apps" for the file manager you used.
+
+Requires Android 10 or newer (minSdkVersion 29). That is the first version where DownloadManager can save to Downloads without a storage permission, so the app asks for none; INTERNET is the only permission.
+
+**First run.**
+
+1. On the PC run `scripts/tunnel-url.sh` or `scripts/tunnel-url.ps1` and copy the printed `https://<random>.trycloudflare.com` address.
+2. Open Convertly on the phone and type that address. The app checks `<address>/api/health`, saves the address and opens the web UI. Next launches connect to the saved address directly.
+
+**Allowed servers.** Only `https://*.trycloudflare.com` is accepted, plus `http://localhost` and `http://10.0.2.2` (Android emulator host, for testing). LAN IP addresses and custom domains are not supported; using one needs a change in `mobile/src/allowed.ts` and `mobile/capacitor.config.ts` and a rebuild.
+
+**Behaviour.**
+
+- Downloads: only same-origin URLs under `/api/jobs/` are downloaded, by Android DownloadManager into the Downloads folder, with a notification. Other links are ignored.
+- Back button: goes back in the web history, and closes the app when there is none. Opening the app from the launcher replaces the launcher page, so Back does not return to the address screen.
+- If the server cannot be reached, an error screen offers Retry and Change address.
+
+**Limits.**
+
+- The tunnel URL changes every time the tunnel starts, so you must enter the new address each time.
+- The PC and Docker must be on.
+- Cloudflare's free plan caps request bodies at about 100 MB; the app's own limit is 200 MB, so large uploads can fail.
+- The APK is signed with the Android debug key and is marked debuggable: someone with USB debugging access to the phone can read the app's data (only the saved URL). There is no release signing and no Play Store listing; it is sideload only.
+- iPhone is not built. It would need an Apple Developer account ($99/yr) and a Mac or a cloud build service.
+
+**Troubleshooting.**
+
+- "Can't reach server": check the tunnel is running (`scripts/tunnel-url.*`), that the address is the current one, and that the PC is awake. Use Change address if the URL changed.
+- "That doesn't look like a web address": the address must be one of the allowed forms above.
+- No file in Downloads: check the notification shade for a failed download, and that the link was a conversion/tool result.
+
+### Real-phone test checklist
+
+Everything below has to be done by the owner on a real phone. The emulator run (Pixel_6, Android 36, via `http://10.0.2.2`) covered install, connect, convert PNG to PDF and download to `/sdcard/Download`, Back behaviour and auto-reconnect. Items marked "not yet tested" were never run on any device.
+
+- [ ] Install the APK (adb or file copy); app opens with the splash, then the launcher.
+- [ ] Start the tunnel, enter the `https://….trycloudflare.com` address. The web UI loads. (https tunnel path: not yet tested.)
+- [ ] Convert one file (for example an image to PDF) using the phone's file picker.
+- [ ] Merge two PDFs.
+- [ ] Download the result: the file appears in Downloads and a "Downloading to Downloads…" toast shows. (Toast: not yet tested visually.)
+- [ ] Back button: from a tool page it returns to the web home page; from the home page it closes the app and does not show the launcher.
+- [ ] Close and reopen the app: it reconnects to the saved address.
+- [ ] Type a wrong address (for example `https://example.com`): the app rejects it with an error. Then type a well-formed but dead `https://nothing.trycloudflare.com`: the error screen appears; Change address returns to the address form. (Error path and Change address: not yet tested.)
+- [ ] Stop the tunnel (`docker compose stop tunnel`) and reopen the app: error screen with Retry and Change address. Restart the tunnel, enter the new address.
+- [ ] Airplane mode: opening the app shows the error screen.
+- [ ] Negative download filter (not yet tested): a link outside `/api/jobs/` or on another origin must not start a download.
+
 ## Hardening in the Compose stack
 
 - `redis` is only on the internal `backend` network (not published to the host).

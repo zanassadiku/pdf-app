@@ -1,6 +1,15 @@
 # Android app (APK) — design
 
-Status: approved in chat 2026-12-20 (design), refined below; iOS is a later phase.
+Status: **implemented** (Android debug APK, built and emulator-tested; real-phone testing pending, see the README checklist). iOS is a later phase.
+
+## Plan-level rulings (as built)
+
+- **Allowed servers:** only `https://*.trycloudflare.com`, plus `http://localhost` and `http://10.0.2.2` (emulator/testing). LAN ranges are not supported; a LAN IP or custom domain needs a code change and a rebuild. The same list drives the launcher validation, Capacitor `allowNavigation` and the Android network security config.
+- **Health check:** done with native `CapacitorHttp`, not `fetch`.
+- **Build:** no SDK/JDK is installed by the project; it needs Android SDK platform 34, build-tools 34 and JDK 21 already present.
+- **minSdkVersion 29** (Android 10+): DownloadManager needs no storage permission from API 29, so INTERNET is the only permission.
+- **Back button:** handled natively (`webView.canGoBack() ? goBack() : finish()`); the launcher navigates with `location.replace` so Back never returns to it.
+- **Downloads:** same-origin URLs under `/api/jobs/` only, saved with DownloadManager to Downloads.
 
 ## Goal
 
@@ -31,7 +40,7 @@ needlessly invasive. Instead the app is a **thin shell that navigates its WebVie
    is a placeholder (owner may rename); app name "Convertly"; icons/splash generated from `web/public/icons`.
 2. **Launcher page** (bundled in the app assets, plain HTML + TS, no inline styles/handlers, textContent only):
    - First run: asks for the server address (the tunnel URL), validates it is `https://` and a plausible host
-     (also allows `http://` only for private LAN addresses/localhost, for testing), checks `GET <url>/api/health`,
+     (allows `http://` only for `localhost` and `10.0.2.2`, for emulator testing), checks `GET <url>/api/health` (native CapacitorHttp),
      stores **only the URL** in app preferences (never files, passwords or job ids), then navigates the WebView to it.
    - Later runs: opens the saved URL directly. If unreachable: error screen with Retry and Change address.
    - "Change address" is reachable from the error screen (and via a small native menu/long-press is out of scope).
@@ -47,9 +56,7 @@ needlessly invasive. Instead the app is a **thin shell that navigates its WebVie
    `https://*.trycloudflare.com` URL from its logs. README documents: URL changes on every start; only run
    it when needed; anyone with the URL can use the converter while it is up (rate limits and 1 h auto-delete stay).
 7. **Build**: debug APK via Gradle (`npx cap sync android` then `gradlew assembleDebug`); output copied to
-   `mobile/dist/convertly-debug.apk` (git-ignored). Requires JDK 17 + Android SDK (cmdline-tools, platform 34,
-   build-tools). Task 1 checks what the PC already has; **installing the SDK/JDK is a large download and needs the
-   owner's OK before it is done.** Release signing key is NOT created now.
+   `mobile/dist/convertly-debug.apk` (git-ignored). Requires an already-installed Android SDK (platform 34, build-tools 34) and JDK 21; the project does not install them. Release signing key is NOT created now.
 
 ## Backend / nginx impact (to verify in the plan, change only if needed)
 
@@ -63,8 +70,8 @@ needlessly invasive. Instead the app is a **thin shell that navigates its WebVie
 ## Security
 
 - App stores only the server URL. No passwords, files or job data on-device beyond the OS download.
-- `https://` required except private-LAN/localhost; cleartext otherwise disabled (`usesCleartextTraffic` limited via a
-  network security config that allows cleartext only for localhost/10.x/172.16-31.x/192.168.x).
+- `https://` required except `localhost`/`10.0.2.2`; cleartext otherwise disabled (`usesCleartextTraffic=false`, with a
+  network security config that allows cleartext only for `localhost` and `10.0.2.2`).
 - WebView hardening: JS enabled (needed), file access off, `allowFileAccessFromFileURLs` off, mixed content blocked,
   remote debugging off in release, back button navigates web history then exits.
 - No new web-origin permissions; Capacitor plugins limited to App/Preferences/Splash (no filesystem/camera plugins).
