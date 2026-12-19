@@ -193,6 +193,12 @@ export function createToolView(root: HTMLElement, ctl: ToolController, store: To
 
   function renderOptionsIfNeeded(s: ToolState, prev?: ToolState) {
     if (!tool.options.length) return;
+    if (!editing(s)) {
+      // Leaving the form (uploading, converting, done, failed): drop its inputs so no password value, revealed or
+      // not, stays in the DOM. Try again rebuilds it from the in-memory state; done/reset already cleared that.
+      optsWrap.replaceChildren();
+      return;
+    }
     if (prev && editing(prev)) return; // the form owns its inputs while editing; rebuilding would lose focus
     optsWrap.replaceChildren(renderOptions(tool.options, s.options, (name, value) => ctl.setOption(name, value)));
   }
@@ -268,11 +274,11 @@ export function createToolView(root: HTMLElement, ctl: ToolController, store: To
     if (isEditing) {
       renderDrop(s);
       renderFiles(s);
-      renderOptionsIfNeeded(s, prev);
       run.disabled = s.phase !== 'ready';
       why.textContent = whyNot(s);
       if (prev?.phase === 'choosing' && s.phase === 'ready') play(run, 'wake');
     }
+    renderOptionsIfNeeded(s, prev);
     renderPanel(s);
     if (!prev || prev.phase !== s.phase) {
       status.textContent = statusText(s);

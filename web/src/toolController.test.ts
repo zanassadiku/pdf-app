@@ -151,11 +151,19 @@ describe('createToolController', () => {
     expect(store.get().fileNote).toBeNull();
   });
 
-  it('destroy resets (clearing passwords) and silences callbacks', () => {
-    const { store, ctl } = setup(protectTool);
+  it('destroy resets (clearing passwords) and silences callbacks', async () => {
+    const { store, ctl, uploads, watches } = setup(protectTool);
     ctl.addFiles([pdf('a.pdf')]);
     ctl.setOption('password', 'pw');
+    ctl.start();
+    uploads[0]!.ok({ job_id: 'j1' });
+    await flush();
     ctl.destroy();
     expect(store.get().options).toEqual({});
+    expect(watches[0]!.stop).toHaveBeenCalled();
+    watches[0]!.update(job({ status: 'done', download_url: '/x' }));
+    watches[0]!.lost('gone');
+    uploads[0]!.progress(90);
+    expect(store.get()).toMatchObject({ phase: 'choosing', downloadUrl: null, error: null, progress: 0 });
   });
 });

@@ -4,6 +4,7 @@ import type { ToolApi } from './toolController';
 import { compressTool, mergeTool, pdf, protectTool } from './toolFixtures';
 import { addFiles, createToolStore, failed, jobUpdate, start, uploaded } from './toolState';
 import type { ToolInfo } from './tools-types';
+import type { ToolState } from './toolState';
 import { createToolView } from './toolView';
 import type { JobStatus } from './types';
 
@@ -23,8 +24,12 @@ beforeEach(() => {
   document.body.append(root);
 });
 
+let listeners: Array<(s: ToolState, prev: ToolState) => void> = [];
 function mount(tool: ToolInfo) {
   const store = createToolStore(tool);
+  const subscribe = store.subscribe;
+  listeners = [];
+  store.subscribe = fn => { listeners.push(fn); return subscribe(fn); };
   const ctl = createToolController(store, api());
   const view = createToolView(root, ctl, store);
   return { store, ctl, view };
@@ -112,7 +117,7 @@ describe('createToolView', () => {
     expect(store.get().phase).toBe('choosing');
   });
 
-  it('failure is announced once, through the status region only', () => {
+  it('failure is announced once, through the status region only', async () => {
     const { store } = mount(compressTool);
     store.dispatch(addFiles([pdf('a.pdf')]));
     store.dispatch(start());
@@ -124,11 +129,16 @@ describe('createToolView', () => {
     const visible = root.querySelector('.fail')!;
     expect(visible.textContent).toBe('That PDF is damaged.');
     expect(visible.closest('[role="status"], [aria-live]')).toBeNull();
-    return new Promise<void>(done => setTimeout(() => {
-      const calls = spy.mock.calls.length;
-      store.dispatch({ type: 'jobUpdate', job: job({}) }); // no-op state change
-      setTimeout(() => { expect(spy.mock.calls.length).toBe(calls); done(); }, 0);
-    }, 0));
+    await new Promise(r => setTimeout(r, 0)); // mutation records are delivered asynchronously
+    const writes = spy.mock.calls.length;
+    expect(writes).toBeGreaterThan(0); // the failure itself was written
+    // A later re-render while still failed (a fresh state object, same phase) must not write to the region again.
+    const cur = store.get();
+    expect(listeners.length).toBeGreaterThan(0);
+    for (const fn of listeners) fn({ ...cur }, cur);
+    await new Promise(r => setTimeout(r, 0));
+    expect(spy.mock.calls.length).toBe(writes);
+    expect(status().textContent).toBe('That PDF is damaged.');
   });
 
   it('a retry button appears on failure and goes back to ready', () => {
@@ -156,9 +166,50 @@ describe('createToolView', () => {
 
   it('destroy removes the paste listener and resets the controller', () => {
     const { store, view } = mount(compressTool);
-    store.dispatch(addFiles([pdf('a.pdf')]));
+    const paste = (name: string) => {
+      const e = new Event('paste') as Event & { clipboardData: unknown };
+      Object.defineProperty(e, 'clipboardData', { value: { files: [pdf(name)] } });
+      document.dispatchEvent(e);
+    };
+    paste('a.pdf');
+    expect(store.get().files.map(f => f.name)).toEqual(['a.pdf']); // pasting works while mounted
     view.destroy();
     expect(store.get().files).toEqual([]);
+    paste('b.pdf');
+    expect(store.get().files).toEqual([]); // and is ignored after destroy
+  });
+
+  it.each([false, true])('no password is left in the DOM once the job is done (revealed: %s)', revealed => {
+    const { store, ctl } = mount(protectTool);
+    ctl.addFiles([pdf('a.pdf')]);
+    const input = () => root.querySelector<HTMLInputElement>('input[name="password"]');
+    input()!.value = 'hunter2';
+    input()!.dispatchEvent(new Event('input'));
+    if (revealed) root.querySelector<HTMLButtonElement>('button.reveal')!.click();
+    expect(input()!.type).toBe(revealed ? 'text' : 'password');
+    store.dispatch(start());
+    store.dispatch(uploaded('j1'));
+    store.dispatch(jobUpdate(job({ status: 'done', download_url: '/d' })));
+    expect(root.textContent).not.toContain('hunter2');
+    const left = [...root.querySelectorAll('input')].filter(i => i.value === 'hunter2');
+    expect(left).toHaveLength(0);
+    expect(input()?.value ?? '').toBe('');
+    // Start again shows an empty, hidden password field.
+    [...root.querySelectorAll('button')].find(b => b.textContent === 'Start again')!.click();
+    expect(input()!.value).toBe('');
+    expect(input()!.type).toBe('password');
+  });
+
+  it('after a failure, Try again brings the password back (kept in memory only for the retry)', () => {
+    const { store, ctl } = mount(protectTool);
+    ctl.addFiles([pdf('a.pdf')]);
+    ctl.setOption('password', 'pw');
+    store.dispatch(start());
+    expect(root.querySelector('input[name="password"]')).toBeNull(); // not in the DOM while busy
+    store.dispatch(failed('Nope.'));
+    expect(root.querySelector('input[name="password"]')).toBeNull();
+    [...root.querySelectorAll('button')].find(b => b.textContent === 'Try again')!.click();
+    expect(root.querySelector<HTMLInputElement>('input[name="password"]')!.value).toBe('pw');
   });
 });
 
