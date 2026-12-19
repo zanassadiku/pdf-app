@@ -108,12 +108,12 @@ def run_tool(
             enqueue(job_id)
         except Exception:
             log.exception("could not enqueue job %s", job_id)
-            try:
-                r.delete(f"job:{job_id}")
-            except Exception:
-                log.exception("could not remove job record %s", job_id)
             raise HTTPException(status_code=503, detail="Conversion service is busy. Please try again.") from None
     except BaseException:
+        try:
+            r.delete(f"job:{job_id}")  # the record may hold a password: remove it on any failure
+        except Exception:
+            log.exception("could not remove job record %s", job_id)
         shutil.rmtree(directory, ignore_errors=True)
         raise
     return {"job_id": job_id, "tool": tool.id, "warnings": []}

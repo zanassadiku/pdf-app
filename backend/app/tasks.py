@@ -1,4 +1,6 @@
+import json
 import logging
+import re
 import time
 
 from redis import Redis
@@ -73,6 +75,14 @@ def run_conversion(job_id: str, redis_client: Redis | None = None, settings: Set
             log.exception("could not delete input for job %s", job_id)
 
 
+_EXT_RE = re.compile(r"[a-z0-9]{1,10}")
+
+
+def sorted_inputs(directory) -> list:
+    """Staged inputs in upload order (numeric, so in-10 sorts after in-2)."""
+    return sorted(directory.glob("in-*"), key=lambda p: int(p.stem.split("-")[1]))
+
+
 def _run_tool_job(r: Redis, job_id: str, job: dict, directory, settings: Settings) -> None:
     """Run a PDF tool. Options (which may hold passwords) are wiped from the store on every ending."""
 
@@ -84,16 +94,27 @@ def _run_tool_job(r: Redis, job_id: str, job: dict, directory, settings: Setting
         tool = spec.get(job["tool"])
         if tool is None:
             raise RuntimeError("unknown tool")
-        inputs = sorted(directory.glob("in-*"), key=lambda p: int(p.stem.split("-")[1]))
+        inputs = sorted_inputs(directory)
         with job_budget(settings.job_budget_seconds):
             result = tool.run(inputs, directory, job["options"], on_progress)
         out = result.path
         if out.is_symlink() or not out.is_file() or out.resolve().parent != directory.resolve():
             raise RuntimeError("tool produced no valid output")
-        _record(
-            r, job_id, settings, status="done", progress=100, output=out.name, warnings=result.warnings,
-            meta=result.meta, dst_fmt=out.suffix.lstrip(".").lower(), options={},
-        )
+        ext = out.suffix.lstrip(".").lower()
+        if not _EXT_RE.fullmatch(ext):
+            raise RuntimeError("tool output has no usable extension")
+        meta = result.meta if isinstance(result.meta, dict) else {}
+        if len(json.dumps(meta).encode("utf-8")) > jobs.MAX_META_BYTES:
+            log.warning("tool job %s: result meta too large; dropping it", job_id)
+            meta = {}
+        try:
+            jobs.update_job(
+                r, job_id, settings=settings, status="done", progress=100, output=out.name,
+                warnings=result.warnings, meta=meta, dst_fmt=ext, options={},
+            )
+        except Exception:
+            log.exception("could not record done for tool job %s", job_id)
+            _record(r, job_id, settings, status="failed", error=GENERIC_ERROR, options={})
     except ConversionError as exc:
         log.warning("tool job %s failed: %s", job_id, exc)
         _record(r, job_id, settings, status="failed", error=str(exc), options={})

@@ -131,3 +131,141 @@ def test_bad_options_json_is_400(make_client, tmp_path):
 def test_job_dir_removed_on_rejection(make_client, settings, tmp_path):
     post(make_client(), "t-cat", [("x.pdf", b"nope")])
     assert not [p for p in settings.data_dir.iterdir()] if settings.data_dir.exists() else True
+
+
+# ---- fix round 1 ----
+from app import tasks  # noqa: E402
+from app.deps import get_enqueue  # noqa: E402
+from app.main import app  # noqa: E402
+
+
+def _reg(tool):
+    spec.register(tool)
+    return tool
+
+
+def _one(client, tool_id, tmp_path, opts=None):
+    r = post(client, tool_id, [pdf(tmp_path)], opts)
+    assert r.status_code == 202, r.text
+    return r.json()["job_id"]
+
+
+@pytest.fixture
+def extra_tools():
+    made = []
+
+    def add(fn, **kw):
+        t = ToolSpec(kw.pop("id"), "organize", "X", "b", ("pdf",), 1, kw.pop("max_files", 1), "pdf", fn,
+                     options=(Opt("pw", "P", "password"),), **kw)
+        spec.register(t)
+        made.append(t)
+
+    yield add
+    for t in made:
+        spec.TOOLS.pop(t.id)
+
+
+def test_oversized_meta_is_dropped_job_still_done(make_client, extra_tools, tmp_path):
+    def run(files, out_dir, opts, progress):
+        out = out_dir / "o.pdf"
+        out.write_bytes(files[0].read_bytes())
+        return ToolResult(out, [], {"big": "x" * 5000})
+
+    extra_tools(run, id="t-bigmeta")
+    client = make_client()
+    job = client.get(f"/api/jobs/{_one(client, 't-bigmeta', tmp_path)}").json()
+    assert job["status"] == "done" and "meta" not in job  # meta dropped to {}
+
+
+def test_extensionless_output_fails_friendly(make_client, redis_client, extra_tools, tmp_path):
+    def run(files, out_dir, opts, progress):
+        out = out_dir / "noext"
+        out.write_bytes(b"x")
+        return ToolResult(out)
+
+    extra_tools(run, id="t-noext")
+    client = make_client()
+    job_id = _one(client, "t-noext", tmp_path, {"pw": "pw-secret"})
+    job = client.get(f"/api/jobs/{job_id}").json()
+    assert job["status"] == "failed" and job["error"] == tasks.GENERIC_ERROR
+    assert "pw-secret" not in json.dumps(redis_client.hgetall(f"job:{job_id}"))
+
+
+def test_runtime_error_gives_generic_error_and_scrubs(make_client, redis_client, extra_tools, tmp_path):
+    def run(files, out_dir, opts, progress):
+        raise RuntimeError("boom /srv/data/x")
+
+    extra_tools(run, id="t-boom")
+    client = make_client()
+    job_id = _one(client, "t-boom", tmp_path, {"pw": "pw-secret"})
+    job = client.get(f"/api/jobs/{job_id}").json()
+    assert job["status"] == "failed" and job["error"] == tasks.GENERIC_ERROR
+    raw = redis_client.hgetall(f"job:{job_id}")
+    assert "pw-secret" not in json.dumps(raw) and json.loads(raw["options"]) == {}
+
+
+def test_base_exception_propagates_and_scrubs(make_client, redis_client, settings, extra_tools, tmp_path):
+    def run(files, out_dir, opts, progress):
+        raise KeyboardInterrupt
+
+    extra_tools(run, id="t-kbd")
+    client = make_client(run_inline=False)
+    job_id = _one(client, "t-kbd", tmp_path, {"pw": "pw-secret"})
+    with pytest.raises(KeyboardInterrupt):
+        tasks.run_conversion(job_id, redis_client=redis_client, settings=settings)
+    raw = redis_client.hgetall(f"job:{job_id}")
+    assert raw["status"] == "failed" and raw["error"] == tasks.TIMEOUT_ERROR
+    assert "pw-secret" not in json.dumps(raw) and json.loads(raw["options"]) == {}
+    assert not list((settings.data_dir / job_id).glob("in-*"))
+
+
+def test_enqueue_failure_is_503_and_cleans_everything(make_client, redis_client, settings, tmp_path):
+    client = make_client()
+
+    def bad_enqueue(job_id):
+        raise ConnectionError("queue down")
+
+    app.dependency_overrides[get_enqueue] = lambda: bad_enqueue
+    r = post(client, "t-cat", [pdf(tmp_path)], {"pw": "pw-secret"})
+    assert r.status_code == 503
+    assert redis_client.keys("job:*") == []
+    assert list(settings.data_dir.iterdir()) == []
+
+
+def _no_job_dirs(settings):
+    return not settings.data_dir.exists() or list(settings.data_dir.iterdir()) == []
+
+
+def test_total_size_across_files_is_413_and_cleans_up(make_client, settings, tmp_path):
+    half = b"%PDF-1.4\n" + b"0" * (700 * 1024)  # each under 1 MB, sum over
+    r = post(make_client(), "t-cat", [("a.pdf", half), ("b.pdf", half)])
+    assert r.status_code == 413
+    assert _no_job_dirs(settings)
+
+
+def test_staged_names_follow_upload_order(make_client, extra_tools, tmp_path):
+    seen = []
+
+    def run(files, out_dir, opts, progress):
+        seen.extend(f.name for f in files)
+        out = out_dir / "o.pdf"
+        out.write_bytes(b"x")
+        return ToolResult(out)
+
+    extra_tools(run, id="t-order", max_files=12)
+    files = [pdf(tmp_path, f"f{i}.pdf") for i in range(12)]
+    assert post(make_client(), "t-order", files).status_code == 202
+    assert seen == [f"in-{i}.pdf" for i in range(12)]  # in-2 before in-10
+
+
+def test_sorted_inputs_is_numeric(tmp_path):
+    for n in (10, 2, 0, 1):
+        (tmp_path / f"in-{n}.pdf").write_bytes(b"x")
+    assert [p.name for p in tasks.sorted_inputs(tmp_path)] == ["in-0.pdf", "in-1.pdf", "in-2.pdf", "in-10.pdf"]
+
+
+@pytest.mark.parametrize("payload,code", [(("x.pdf", b"nope"), 415),
+                                          (("big.pdf", b"%PDF-1.4\n" + b"0" * (1024 * 1024 + 10)), 413)])
+def test_rejection_leaves_no_job_dir(make_client, settings, payload, code):
+    assert post(make_client(), "t-cat", [payload]).status_code == code
+    assert _no_job_dirs(settings)
