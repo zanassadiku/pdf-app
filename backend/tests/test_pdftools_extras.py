@@ -33,6 +33,13 @@ def test_images_to_pdf_order_and_sizes(tmp_path):
     assert w0 > h0 and h1 > w1  # "fit" keeps each image's own shape
 
 
+@pytest.mark.parametrize("fmt,ext", [("PNG", "png"), ("JPEG", "jpg")])
+def test_images_to_pdf_one_pixel_image(tmp_path, fmt, ext):
+    a = img(tmp_path / f"in-0.{ext}", "white", (1, 1), fmt=fmt)
+    res = run("images-to-pdf", [a], tmp_path)
+    assert page_count(res.path) == 1
+
+
 def test_images_to_pdf_a4_and_alpha(tmp_path):
     a = img(tmp_path / "in-0.png", (255, 0, 0, 0), mode="RGBA")
     res = run("images-to-pdf", [a], tmp_path, page_size="a4", margin=10)

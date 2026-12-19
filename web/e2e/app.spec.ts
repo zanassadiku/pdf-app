@@ -211,8 +211,8 @@ test('organize: reorder and rotate with the picker buttons, typed fields follow'
 
 // --- Task 12: the remaining PDF tool flows ---
 
-const PNG_32 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAJ0lEQVR4nO3NMQ0AAAwDoPpXVllVsWMJGCA9FoFAIBAIBAKBQPAlGGDXYIj+Um+RAAAAAElFTkSuQmCC', 'base64'); // 32x32 grey (a 1x1 PNG is rejected by the backend)
-const pngFile = (name: string) => ({ name, mimeType: 'image/png', buffer: PNG_32 });
+const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
+const pngFile = (name: string) => ({ name, mimeType: 'image/png', buffer: PNG_1X1 });
 const FIXTURE_PASSWORD = 'e2e-fixture-pw'; // test fixture only
 
 async function runAndDownload(page: import('@playwright/test').Page, runName: string) {

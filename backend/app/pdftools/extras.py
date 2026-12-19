@@ -47,13 +47,23 @@ def _normalise_images(files: list[Path], out_dir: Path) -> tuple[list[Path], int
     return out, flattened
 
 
+def _fit_layout(w_px, h_px, ndpi):
+    """img2pdf's default "fit" layout, but never below its 3 pt minimum page side (tiny images, e.g. 1x1)."""
+    dpi = ndpi
+    side = min(w_px / ndpi[0], h_px / ndpi[1]) * 72 if ndpi else None
+    if side is not None and side < 3.0:
+        k = side / 3.0
+        dpi = (ndpi[0] * k, ndpi[1] * k)
+    return img2pdf.default_layout_fun(w_px, h_px, dpi)
+
+
 def _images_to_pdf(files, out_dir, opts, progress):
     paths, flattened = _normalise_images(files, out_dir)
     progress(30)
     out = out_dir / "images.pdf"
     try:
         if opts["page_size"] == "fit":
-            out.write_bytes(img2pdf.convert([str(p) for p in paths], rotation=img2pdf.Rotation.ifvalid))
+            out.write_bytes(img2pdf.convert([str(p) for p in paths], layout_fun=_fit_layout, rotation=img2pdf.Rotation.ifvalid))
         else:
             base = _PAGE_SIZES[opts["page_size"]]
             m = img2pdf.mm_to_pt(opts["margin"])
