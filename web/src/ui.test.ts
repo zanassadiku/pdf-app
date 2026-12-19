@@ -82,6 +82,39 @@ describe('createView', () => {
     expect($('#index').hidden).toBe(true);
   });
 
+  it('converting: the scene shows source and target tiles, decorative only, and the percentage follows progress', () => {
+    const view = createView(document, handlers());
+    const base = st({ phase: 'converting', file: new File(['x'], 'a.png'), source: 'png', target: 'jpg' });
+    view.render({ ...base, progress: 0 });
+    expect($('#panel .tile.from').textContent).toBe('PNG');
+    expect($('#panel .tile.to').textContent).toBe('JPG');
+    expect($('#panel .tile.from').getAttribute('aria-hidden')).toBe('true');
+    expect($('#panel .scene').classList.contains('indet')).toBe(true);
+    view.render({ ...base, progress: 40 }, { ...base, progress: 0 });
+    expect($('#panel .scene').classList.contains('indet')).toBe(false);
+    expect($('#panel .pct').textContent).toBe('40%');
+    expect($('#panel .scene').style.getPropertyValue('--p')).toBe('0.4');
+  });
+
+  it('done: the celebration is decorative and built without style attributes', () => {
+    createView(document, handlers()).render(
+      st({ phase: 'done', file: new File(['x'], 'a.png'), source: 'png', target: 'jpg', downloadUrl: '/d' }),
+    );
+    const burst = $('#panel .burst');
+    expect(burst.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(burst.querySelectorAll('i').length).toBeGreaterThan(8);
+    expect(burst.querySelector('i')!.style.getPropertyValue('--a')).toMatch(/deg$/);
+  });
+
+  it('drop area shows the chosen extension in its decorative icon', () => {
+    const view = createView(document, handlers());
+    view.render(st({ phase: 'chosen', file: new File(['x'], 'a.pdf'), source: 'pdf' }));
+    expect($('#drop-ico').dataset.ext).toBe('PDF');
+    expect($('#drop').classList.contains('has-file')).toBe(true);
+    view.render(st({ phase: 'idle' }));
+    expect($('#drop-ico').dataset.ext).toBeUndefined();
+  });
+
   it('done: download link with the output file name, and a reset button', () => {
     const on = handlers();
     createView(document, on).render(

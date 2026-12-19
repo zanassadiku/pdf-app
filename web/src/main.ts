@@ -51,8 +51,18 @@ document.addEventListener('paste', e => {
 const themeButton = $('theme');
 const syncThemeButton = () => { themeButton.textContent = toggleLabel(currentTheme(document, window)); };
 themeButton.addEventListener('click', () => {
-  applyTheme(document, nextTheme(currentTheme(document, window)));
-  syncThemeButton();
+  const swap = () => {
+    applyTheme(document, nextTheme(currentTheme(document, window)));
+    syncThemeButton();
+  };
+  // Where supported, reveal the new theme as a circle growing from the toggle (CSS draws it; reduced motion skips it).
+  const vt = (document as Document & { startViewTransition?: (cb: () => void) => unknown }).startViewTransition;
+  if (!vt || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return swap();
+  const r = themeButton.getBoundingClientRect();
+  const root = document.documentElement;
+  root.style.setProperty('--vt-x', `${Math.round(r.left + r.width / 2)}px`);
+  root.style.setProperty('--vt-y', `${Math.round(r.top + r.height / 2)}px`);
+  vt.call(document, swap);
 });
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncThemeButton);
 syncThemeButton();

@@ -55,7 +55,7 @@ test('dark mode follows the device, and the toggle overrides and is remembered',
   await page.goto('/');
   expect(await bg()).toBe('rgb(42, 20, 31)');
   await page.locator('#theme').click();
-  expect(await bg()).toBe('rgb(251, 244, 241)');
+  await expect.poll(bg).toBe('rgb(251, 244, 241)'); // the swap runs inside a view transition, one frame later
   await page.reload();
   expect(await bg()).toBe('rgb(251, 244, 241)');
 });
