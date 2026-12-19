@@ -12,6 +12,7 @@ from app.api_common import CHUNK, check_capacity
 from app.config import Settings, get_settings
 from app.deps import get_enqueue, get_redis, rate_limit
 from app.formats import ArchiveRejected, detect_format
+import app.pdftools  # noqa: F401
 from app.pdftools import options as options_mod, spec
 
 log = logging.getLogger(__name__)

@@ -6,6 +6,7 @@ import time
 from redis import Redis
 
 from app import jobs, pipeline
+import app.pdftools  # noqa: F401
 from app.pdftools import spec
 from app.config import Settings, get_settings
 from app.errors import ConversionError

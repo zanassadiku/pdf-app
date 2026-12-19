@@ -2,6 +2,7 @@ import fakeredis
 import pytest
 
 import app.converters  # noqa: F401  (registers routes for every test)
+import app.pdftools  # noqa: F401
 from app.config import Settings
 
 
