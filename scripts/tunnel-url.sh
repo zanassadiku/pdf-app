@@ -6,7 +6,13 @@ cd "$(dirname "$0")/.."
 
 echo "WARNING: starting the tunnel makes your converter PUBLIC at a trycloudflare.com URL."
 echo "Stop it with: docker compose stop tunnel"
-if ! out=$(docker compose --profile tunnel rm -sf tunnel >/dev/null 2>&1 && docker compose --profile tunnel up -d tunnel 2>&1); then
+# Remove any old tunnel container first (fresh container => fresh logs => fresh URL; web/api/redis untouched).
+if ! out=$(docker compose --profile tunnel rm -sf tunnel 2>&1); then
+  echo "$out" >&2
+  echo "Could not remove the old tunnel container, so the URL would be stale. Stop it with: docker compose stop tunnel" >&2
+  exit 1
+fi
+if ! out=$(docker compose --profile tunnel up -d tunnel 2>&1); then
   echo "$out" >&2
   exit 1
 fi
