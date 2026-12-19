@@ -27,21 +27,81 @@ def _save(pdf: pikepdf.Pdf, out_dir: Path, name: str) -> Path:
 
 
 def _subset(src: pikepdf.Pdf, indexes: list[int]) -> pikepdf.Pdf:
+    """A new PDF of just these pages (split and merge: document-level data is not carried over)."""
     out = pikepdf.new()
     out.pages.extend([src.pages[i] for i in indexes])
     return out
 
 
+def _has_doc_data(pdf: pikepdf.Pdf) -> bool:
+    return "/Outlines" in pdf.Root or "/AcroForm" in pdf.Root
+
+
+def _prune_fields(pdf: pikepdf.Pdf, dropped: list[pikepdf.Object]) -> None:
+    """Drop form fields whose widgets sit only on dropped pages, so their values leave with the page."""
+    form = pdf.Root.get("/AcroForm")
+    if not isinstance(form, pikepdf.Dictionary) or not isinstance(form.get("/Fields"), pikepdf.Array):
+        return
+    gone_pages = {p.objgen for p in dropped}
+    gone_annots = {a.objgen for p in dropped for a in (p.get("/Annots") or []) if a.is_indirect}
+    seen: set[tuple[int, int]] = set()
+
+    def alive(field: pikepdf.Object) -> bool:
+        if not isinstance(field, pikepdf.Dictionary):
+            return False
+        if field.is_indirect:
+            if field.objgen in seen:  # a loop in a damaged field tree
+                return False
+            seen.add(field.objgen)
+        kids = field.get("/Kids")
+        if isinstance(kids, pikepdf.Array):
+            kept = [k for k in kids if alive(k)]
+            if not kept:
+                return False
+            field.Kids = pikepdf.Array(kept)
+            return True
+        page = field.get("/P")
+        on_gone_page = isinstance(page, pikepdf.Dictionary) and page.is_indirect and page.objgen in gone_pages
+        return not ((field.is_indirect and field.objgen in gone_annots) or on_gone_page)
+
+    form.Fields = pikepdf.Array([f for f in form.Fields if alive(f)])
+
+
+def _keep_pages(src: pikepdf.Pdf, order: list[int]) -> None:
+    """Make `src` hold exactly src.pages[order] (no repeats), editing its page tree in place.
+
+    Unlike copying pages into a new PDF, this keeps bookmarks, forms, metadata, page labels, attachments and named
+    destinations. Dropped pages are emptied, so nothing still pointing at one (a bookmark, a link, the structure
+    tree) carries its content into the output.
+    """
+    src.add_blank_page()  # any page-tree edit makes qpdf flatten the tree and push inherited attributes onto pages
+    del src.pages[-1]
+    objs = [p.obj for p in src.pages]
+    kept = [objs[i] for i in order]
+    keep_ids = {o.objgen for o in kept}
+    dropped = [o for o in objs if o.objgen not in keep_ids]
+    _prune_fields(src, dropped)
+    tree = src.Root.Pages
+    tree.Kids = pikepdf.Array(kept)
+    tree.Count = len(kept)
+    for page in dropped:
+        for key in list(page.keys()):
+            del page[key]
+
+
 def _merge(files, out_dir, opts, progress):
     out = pikepdf.new()
+    warnings: list[str] = []
     with contextlib.ExitStack() as stack:  # sources must stay open until the output is saved
         for i, f in enumerate(files):
             src = stack.enter_context(pdfio.open_pdf(f))
+            if _has_doc_data(src) and not warnings:
+                warnings.append("Bookmarks and form fields are not carried over to the merged PDF.")
             out.pages.extend(src.pages)
             if len(out.pages) > pdfio.MAX_PAGES:
                 raise ConversionError(f"The merged PDF would have more than {pdfio.MAX_PAGES} pages.")
             progress(10 + 80 * (i + 1) // len(files))
-        return ToolResult(_save(out, out_dir, "merged.pdf"))
+        return ToolResult(_save(out, out_dir, "merged.pdf"), warnings)
 
 
 def _split(files, out_dir, opts, progress):
@@ -59,6 +119,7 @@ def _split(files, out_dir, opts, progress):
                 raise ConversionError(str(e)) from None
         if len(groups) > MAX_GROUPS:
             raise ConversionError("That would create too many files.")
+        warnings = ["Bookmarks and form fields are not kept in the split files."] if _has_doc_data(src) else []
         parts: list[tuple[Path, str]] = []
         for k, group in enumerate(groups, 1):
             with _subset(src, group) as part:
@@ -68,11 +129,11 @@ def _split(files, out_dir, opts, progress):
     if len(parts) == 1:
         final = out_dir / "split.pdf"
         parts[0][0].replace(final)
-        return ToolResult(final)
+        return ToolResult(final, warnings)
     zip_path = pdfio.make_zip(parts, out_dir / "parts.zip")
     for p, _ in parts:
         p.unlink(missing_ok=True)
-    return ToolResult(zip_path)
+    return ToolResult(zip_path, warnings)
 
 
 def _remove(files, out_dir, opts, progress):
@@ -82,15 +143,15 @@ def _remove(files, out_dir, opts, progress):
         keep = [i for i in range(n) if i not in drop]
         if not keep:
             raise ConversionError("You can't remove every page.")
-        with _subset(src, keep) as out:
-            return ToolResult(_save(out, out_dir, "removed.pdf"))
+        _keep_pages(src, keep)
+        return ToolResult(_save(src, out_dir, "removed.pdf"))
 
 
 def _extract(files, out_dir, opts, progress):
     with pdfio.open_pdf(files[0]) as src:
         order = _resolve(opts["pages"], len(src.pages), dedupe=True)
-        with _subset(src, order) as out:
-            return ToolResult(_save(out, out_dir, "extracted.pdf"))
+        _keep_pages(src, order)
+        return ToolResult(_save(src, out_dir, "extracted.pdf"))
 
 
 def _parse_rotations(text: str, total: int) -> dict[int, int]:
@@ -110,12 +171,13 @@ def _organize(files, out_dir, opts, progress):
         n = len(src.pages)
         order = _resolve(opts["order"], n) if opts["order"] else list(range(n))
         rots = _parse_rotations(opts["rotations"], n)
-        with _subset(src, order) as out:
-            for pos, i in enumerate(order):
-                if i in rots:
-                    out.pages[pos].rotate(rots[i], relative=True)
-                    out.pages[pos].obj["/Rotate"] = int(out.pages[pos].obj.get("/Rotate", 0)) % 360
-            return ToolResult(_save(out, out_dir, "organized.pdf"))
+        for i in order:  # rotate first: indexes are the original page numbers
+            if i in rots:
+                page = src.pages[i]
+                page.rotate(rots[i], relative=True)
+                page.obj["/Rotate"] = int(page.obj.get("/Rotate", 0)) % 360
+        _keep_pages(src, order)
+        return ToolResult(_save(src, out_dir, "organized.pdf"))
 
 
 def _rotate(files, out_dir, opts, progress):
@@ -144,18 +206,18 @@ register(ToolSpec(
 register(ToolSpec(
     id="remove-pages", group="organize", title="Remove pages", blurb="Delete the pages you don't need.",
     accepts=("pdf",), min_files=1, max_files=1, output="pdf", run=_remove, suffix="_removed",
-    options=(Opt("pages", "Pages to remove", "pages", required=True, help="For example 2,4-6."),),
+    options=(Opt("pages", "Pages to remove", "pages", required=True, max_len=4000, help="For example 2,4-6."),),
 ))
 register(ToolSpec(
     id="extract-pages", group="organize", title="Extract pages", blurb="Keep only the pages you pick.",
     accepts=("pdf",), min_files=1, max_files=1, output="pdf", run=_extract, suffix="_extracted",
-    options=(Opt("pages", "Pages to keep", "pages", required=True, help="For example 1-3,7."),),
+    options=(Opt("pages", "Pages to keep", "pages", required=True, max_len=4000, help="For example 1-3,7."),),
 ))
 register(ToolSpec(
     id="organize", group="organize", title="Organize PDF", blurb="Reorder, rotate and drop pages.",
     accepts=("pdf",), min_files=1, max_files=1, output="pdf", run=_organize, suffix="_organized",
     options=(
-        Opt("order", "Page order", "pages", default="", help="Leave empty to keep all pages. Omitted pages are dropped."),
+        Opt("order", "Page order", "pages", default="", max_len=4000, help="Leave empty to keep all pages. Omitted pages are dropped."),
         Opt("rotations", "Rotations", "text", default="", max_len=4000, help="Like 3:90,5:-90 (original page numbers)."),
     ),
 ))
@@ -164,6 +226,6 @@ register(ToolSpec(
     accepts=("pdf",), min_files=1, max_files=1, output="pdf", run=_rotate, suffix="_rotated",
     options=(
         Opt("angle", "Rotate by", "select", default="90", choices=("90", "180", "270")),
-        Opt("pages", "Pages", "pages", default="", help="Leave empty to rotate every page."),
+        Opt("pages", "Pages", "pages", default="", max_len=4000, help="Leave empty to rotate every page."),
     ),
 ))
