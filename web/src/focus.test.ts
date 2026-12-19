@@ -10,10 +10,17 @@ beforeEach(() => {
 });
 
 describe('focusNeedsRestore', () => {
-  it('is true when focus is on body or inside the container', () => {
-    expect(focusNeedsRestore(document, app)).toBe(true);
+  it('is true when focus is inside the container', () => {
     const a = document.createElement('a'); a.href = '#/x'; app.append(a); a.focus();
     expect(focusNeedsRestore(document, app)).toBe(true);
+  });
+  it('is false on body (initial load must not steal focus)', () => {
+    expect(focusNeedsRestore(document, app)).toBe(false);
+  });
+  it('is true on the parked fallback only when told so', () => {
+    main.setAttribute('tabindex', '-1'); main.focus();
+    expect(focusNeedsRestore(document, app)).toBe(false);
+    expect(focusNeedsRestore(document, app, main)).toBe(true);
   });
   it('is false when focus is elsewhere', () => {
     other.focus();

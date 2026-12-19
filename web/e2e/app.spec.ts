@@ -39,10 +39,18 @@ test('keyboard navigation keeps focus in the page, not on body', async ({ page }
   await page.getByRole('link', { name: 'Back to all tools' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: /Every PDF tool/ })).toBeFocused();
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
   await page.getByRole('link', { name: /^Convert Turn any file/ }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: /Any file/ })).toBeFocused();
+});
+
+test('initial load does not steal focus (first Tab reaches the brand link)', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Organize' })).toBeVisible();
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  await page.keyboard.press('Tab'); // skip link
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Convertly home' })).toBeFocused();
 });
 
 test('moving between two tool routes moves focus to the new heading', async ({ page }) => {
