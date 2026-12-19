@@ -98,9 +98,23 @@ def test_protect_rejects_already_encrypted(tmp_path):
         run("protect", [prot], tmp_path, password="x")
 
 
+def test_crop_respects_existing_cropbox(tmp_path):
+    src = make_pdf(tmp_path / "s.pdf", 1, size=(200, 300))
+    with pikepdf.open(src, allow_overwriting_input=True) as p:
+        p.pages[0].cropbox = [50, 50, 150, 250]
+        p.save(src)
+    with pikepdf.open(run("crop", [src], tmp_path, unit="mm", top=10, left=10).path) as p:
+        x0, y0, x1, y1 = [float(v) for v in p.pages[0].cropbox]
+    assert x0 >= 50 and y0 >= 50 and x1 <= 150 and y1 <= 250
+    assert round(x0) == 78 and round(y1) == 222
+
+
 def test_password_never_in_errors_or_warnings(tmp_path):
     prot = run("protect", [make_pdf(tmp_path / "s.pdf", 1)], tmp_path, password="hunter2hunter2").path
-    try:
+    with pytest.raises(ConversionError) as info:
         run("unlock", [prot], tmp_path, password="wrongpw-9999")
-    except ConversionError as exc:
-        assert "wrongpw-9999" not in str(exc)
+    exc = info.value
+    for text in (str(exc), str(exc.__cause__), str(exc.__context__)):
+        assert "wrongpw-9999" not in text and "hunter2hunter2" not in text
+    res = run("unlock", [prot], tmp_path, password="hunter2hunter2")
+    assert all("hunter2hunter2" not in w for w in res.warnings)

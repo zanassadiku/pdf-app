@@ -133,7 +133,7 @@ def _crop(files, out_dir, opts, progress):
         raise ConversionError("Percent margins can be at most 90.")
     with pdfio.open_pdf(files[0]) as pdf:
         for page in pdf.pages:
-            x0, y0, x1, y1 = (float(v) for v in page.mediabox)
+            x0, y0, x1, y1 = (float(v) for v in page.cropbox)  # effective box: CropBox, else MediaBox
             w, h = x1 - x0, y1 - y0
             if pct:
                 t, r, b, l = (opts["top"] * h / 100, opts["right"] * w / 100,
