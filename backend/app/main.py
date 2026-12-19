@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from redis import Redis
 
 from app import jobs, pipeline, registry, tools_api
-from app.api_common import BUSY, CHUNK, check_capacity, content_disposition, public_job, require_job
+from app.api_common import BUSY, JobId, CHUNK, check_capacity, content_disposition, public_job, require_job
 from app.config import Settings, get_settings
 from app.deps import get_enqueue, get_redis, rate_limit
 from app.converters.images import MAX_DPI
@@ -23,7 +23,6 @@ from app.formats import ALIASES, FORMATS, ArchiveRejected, detect_format
 
 log = logging.getLogger(__name__)
 
-JobId = Annotated[str, PathParam(pattern=jobs.JOB_ID_PATTERN)]
 
 router = APIRouter(prefix="/api")
 

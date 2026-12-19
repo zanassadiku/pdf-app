@@ -5,15 +5,18 @@ import shutil
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
+from fastapi import Path as PathParam
+from fastapi.responses import FileResponse
 from redis import Redis
 
 from app import jobs
-from app.api_common import CHUNK, check_capacity
+from app.api_common import CHUNK, JobId, check_capacity, require_job
 from app.config import Settings, get_settings
 from app.deps import get_enqueue, get_redis, rate_limit
 from app.formats import ArchiveRejected, detect_format
 import app.pdftools  # noqa: F401
 from app.pdftools import options as options_mod, spec
+from app.pdftools.extras import THUMB_MAX_PAGES
 
 log = logging.getLogger(__name__)
 
@@ -118,3 +121,29 @@ def run_tool(
         shutil.rmtree(directory, ignore_errors=True)
         raise
     return {"job_id": job_id, "tool": tool.id, "warnings": []}
+
+
+@router.get("/jobs/{job_id}/pages/{n}")
+def job_page(
+    job_id: JobId,
+    n: Annotated[int, PathParam(ge=1, le=THUMB_MAX_PAGES)],
+    r: Redis = Depends(get_redis),
+    settings: Settings = Depends(get_settings),
+) -> FileResponse:
+    gone = HTTPException(status_code=404, detail="Page not found.")
+    job = require_job(r, job_id, settings)
+    if job.get("tool") != "thumbnails" or job["status"] != "done":
+        raise gone
+    directory = jobs.job_dir(settings, job_id).resolve()
+    path = (directory / f"p-{n:04d}.png").resolve()
+    if path.parent != directory or path.is_symlink() or not path.is_file():
+        raise gone
+    return FileResponse(
+        path,
+        media_type="image/png",
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox",
+            "Cache-Control": "private, max-age=600",
+        },
+    )

@@ -1,6 +1,8 @@
 """Conversion extras: images-to-pdf, pdf-to-images, html-to-pdf, pdf-to-pdfa."""
 import glob
 import io
+import json
+import re
 from pathlib import Path
 
 import img2pdf
@@ -15,6 +17,8 @@ from app.pdftools.spec import Opt, ToolResult, ToolSpec, register
 
 _PAGE_SIZES = {"a4": (595.2756, 841.8898), "letter": (612.0, 792.0)}  # points
 MAX_RENDER_PIXELS = 50_000_000
+THUMB_MAX_PAGES = 200
+THUMB_WIDTH = 260
 _BAD_IMAGE = "We couldn't read one of these images."
 
 
@@ -120,6 +124,39 @@ def _pdf_to_images(files, out_dir, opts, progress):
     return ToolResult(out)
 
 
+def _thumbnails(files, out_dir, opts, progress):
+    src = files[0]
+    with pdfio.open_pdf(src) as pdf:
+        total = len(pdf.pages)
+        boxes = []
+        for page in list(pdf.pages)[:THUMB_MAX_PAGES]:
+            box = [float(v) for v in page.cropbox]
+            boxes.append((abs(box[2] - box[0]), abs(box[3] - box[1])))
+    count = min(total, THUMB_MAX_PAGES)
+    for w, h in boxes:
+        if w <= 0 or h <= 0 or THUMB_WIDTH * (THUMB_WIDTH * h / w) > MAX_RENDER_PIXELS:
+            raise ConversionError("A page is too large to render.")
+    progress(10)
+    tools.run([
+        "pdftoppm", "-scale-to-x", str(THUMB_WIDTH), "-scale-to-y", "-1", "-f", "1", "-l", str(count),
+        "-png", str(src), str(out_dir / "t"),
+    ])
+    found = []
+    for f in glob.glob(str(out_dir / "t-*.png")):
+        m = re.fullmatch(r"t-(\d+)\.png", Path(f).name)
+        if m:
+            found.append((int(m.group(1)), Path(f)))
+    found.sort()
+    if len(found) != count:
+        raise ConversionError("We couldn't render this PDF.")
+    for n, f in found:
+        f.replace(out_dir / f"p-{n:04d}.png")
+    meta = {"page_count": total, "rendered": count}
+    out = out_dir / "pages.json"
+    out.write_text(json.dumps(meta), encoding="utf-8")
+    return ToolResult(out, meta=meta)
+
+
 def _html_to_pdf(files, out_dir, opts, progress):
     if "pdf" not in registry.targets_for("html"):
         raise ConversionError("HTML to PDF isn't available on this server.")
@@ -206,4 +243,8 @@ register(ToolSpec(
     id="pdf-to-pdfa", group="convert", title="PDF to PDF/A", blurb="Make an archive-ready PDF/A copy.",
     accepts=("pdf",), min_files=1, max_files=1, output="pdf", run=_pdf_to_pdfa, suffix="_pdfa",
     note="The file is rewritten to the PDF/A-2b archive standard.",
+))
+register(ToolSpec(
+    id="thumbnails", group="organize", title="Page thumbnails", blurb="Small previews of each page.",
+    accepts=("pdf",), min_files=1, max_files=1, output="json", run=_thumbnails, hidden=True,
 ))

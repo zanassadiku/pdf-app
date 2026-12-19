@@ -3,11 +3,16 @@ import re
 import shutil
 from urllib.parse import quote
 
+from typing import Annotated
+
 from fastapi import HTTPException
+from fastapi import Path as PathParam
 from redis import Redis
 
 from app import jobs
 from app.config import Settings
+
+JobId = Annotated[str, PathParam(pattern=jobs.JOB_ID_PATTERN)]
 
 log = logging.getLogger(__name__)
 
