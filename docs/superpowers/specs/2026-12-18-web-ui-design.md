@@ -5,12 +5,13 @@ Date: 2026-12-18. Builds on `2026-12-18-universal-converter-design.md` and the f
 ## Goal
 A single-page, installable web app in which a person drops one file, picks a target format, sees warnings before converting, converts, and downloads the result. No account. Files are deleted by the server after one hour.
 
-## Visual design
-- Palette "Rose Gold", restrained and flat: paper `#FBF4F1`, ink `#3B1B2B`, berry `#8E2F5C`, rose `#D98A9A`, brass `#B9854F`, hairline `#E7D3D3`.
-- Dark theme: deep berry (`#2A141F` paper, `#F3E4E4` ink, `#E39BB8` accent). Follows the device setting; a header toggle overrides it and is remembered in `localStorage`.
-- Georgia-style serif for headings, system sans for UI text. Hairline rules, no gradients, glow, sparkles, emoji or bouncing/looping animation. It must not look machine-made.
+## Visual design ("Soft glass & glow", revised 2026-12-19)
+- Palette "Rose Gold": paper `#FBF4F1`, ink `#3B1B2B`, secondary ink `#5A2E43`, berry `#8E2F5C` → `#B4485F` gradient, rose `#D98A9A`, brass `#B9854F`, gold `#E2B48C`, hairline `#E7D3D3`.
+- Dark theme: deep berry (`#2A141F` paper, `#F3E4E4` ink, `#E39BB8` → `#F2B8A0` accent gradient, `#3B1E2C` card). Follows the device setting; a header toggle overrides it and is remembered in `localStorage`.
+- Frosted-glass cards (62% card colour + `backdrop-filter`, solid card colour where unsupported), thin luminous rims, layered soft shadows; gradients on buttons, the drop icon and the accent word of the hero.
+- Background: three blurred radial-gradient blobs ("aurora") drifting slowly behind everything, plus a faint grain from `public/grain.svg`. Text on the background uses `--ink-2`; `src/contrast.test.ts` checks it, and muted text on glass, against every blob at full strength.
+- Type: Palatino/Iowan-style display serif for the hero, headings and states; system sans for UI; monospace for format chips.
 - Name: plain descriptive "Convertly" (placeholder; rename by search-and-replace in `web/`).
-- Mockup: the approved home screen shown in the brainstorm session.
 
 ## Screen (layout C, editorial index)
 1. Header: wordmark and theme toggle.
@@ -20,8 +21,8 @@ A single-page, installable web app in which a person drops one file, picks a tar
 5. Convert button, then a thin progress line fed by the SSE job stream, then a result row with Download and the note that the file is deleted in one hour.
 6. Footer line: converted on the server, deleted after one hour, no account.
 
-## Motion ("rich but elegant")
-CSS transitions only: index rows slide and highlight, the chosen file settles into the drop area, the progress line fills, the result fades in. All of it is disabled under `prefers-reduced-motion`.
+## Motion ("lots, but smooth")
+Transform/opacity only (plus a one-off clip-path reveal on theme change): staggered page-load rise; aurora drift; hover lift and light sweep on buttons, chips and cards; an animated conic gradient rim on the drop area while dragging; the drop icon becomes a file tile showing the extension; while converting, the source tile drains into the target tile along the real progress line (percentage shown, shimmer when the server reports no progress); on success a seal pops with a ripple and a burst of petals; the theme switch reveals the new theme as a circle from the toggle (View Transitions). All of it is disabled under `prefers-reduced-motion`.
 
 ## Architecture
 Static site, no framework: HTML, CSS, TypeScript compiled to one bundle. Served by a new nginx `web` Compose service that proxies `/api/` to the API (body size, timeouts, real-IP settings from `deploy/nginx.conf`) and sets security headers (CSP, nosniff, frame denial).
