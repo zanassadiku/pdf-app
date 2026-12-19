@@ -1,6 +1,6 @@
 # PDF Tools (iLovePDF-style) — Design
 
-Status: draft for user approval. Builds on `2026-12-18-universal-converter-design.md` (engine) and `2026-12-18-web-ui-design.md` (web UI).
+Status: implemented (branch `feat/conversion-engine`). Builds on `2026-12-18-universal-converter-design.md` (engine) and `2026-12-18-web-ui-design.md` (web UI).
 
 ## Goal
 
@@ -76,3 +76,14 @@ A separate implementation plan, `docs/superpowers/plans/2026-12-19-pdf-tools.md`
 2. Server-side page thumbnails instead of adding pdf.js.
 3. Hash routing, no framework.
 4. Edit-in-place PDF editing, signing, redaction, comparison and AI tools are out of v1.
+
+## Implementation rulings
+
+Decisions made while implementing, which supersede the text above where they differ:
+
+- `split` returns one PDF when a single file results, otherwise a ZIP.
+- `watermark` is text-only; image watermarks are not in v1.
+- `repair` tries pikepdf first and falls back to Ghostscript.
+- `ocr` is capped at 300 pages.
+- Page thumbnails come from a hidden `thumbnails` tool job (not listed as a card), served at `/api/jobs/<id>/pages/<n>`; it renders with `-scale-to-x 260 -scale-to-y -1`, and the pages endpoint caps `n` at 200 (422 above).
+- `organize` allows no duplicate pages.

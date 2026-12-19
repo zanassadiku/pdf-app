@@ -208,3 +208,92 @@ test('organize: reorder and rotate with the picker buttons, typed fields follow'
   expect(await pageCount(bytes)).toBe(2);
   expect(bytes.toString('latin1')).toMatch(/\/Rotate 90/);
 });
+
+// --- Task 12: the remaining PDF tool flows ---
+
+const PNG_32 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAJ0lEQVR4nO3NMQ0AAAwDoPpXVllVsWMJGCA9FoFAIBAIBAKBQPAlGGDXYIj+Um+RAAAAAElFTkSuQmCC', 'base64'); // 32x32 grey (a 1x1 PNG is rejected by the backend)
+const pngFile = (name: string) => ({ name, mimeType: 'image/png', buffer: PNG_32 });
+const FIXTURE_PASSWORD = 'e2e-fixture-pw'; // test fixture only
+
+async function runAndDownload(page: import('@playwright/test').Page, runName: string) {
+  await page.getByRole('button', { name: runName, exact: true }).click();
+  const link = page.getByRole('link', { name: /^Download/ });
+  await expect(link).toBeVisible({ timeout: 90_000 });
+  const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+  return { name: download.suggestedFilename(), bytes: readFileSync((await download.path())!), path: (await download.path())! };
+}
+
+test('home grid lists every tool card plus Convert, and a card opens its page', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Organize' })).toBeVisible();
+  expect(await page.locator('a.tcard').count()).toBeGreaterThanOrEqual(19); // 18 tools + Convert
+  await expect(page.getByRole('link', { name: /^Convert Turn any file/ })).toBeVisible();
+  await page.getByRole('link', { name: /^Split PDF/ }).click();
+  await expect(page.getByRole('heading', { name: 'Split PDF' })).toBeVisible();
+});
+
+test('merge of 2 + 3 pages gives a 5-page PDF', async ({ page }) => {
+  await page.goto('/#/t/merge');
+  await page.locator('#view-app input[type="file"]').setInputFiles([pdfFile('a.pdf', 2), pdfFile('b.pdf', 3)]);
+  const { bytes } = await runAndDownload(page, 'Merge PDF');
+  expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+  expect(await pageCount(bytes)).toBe(5);
+});
+
+test('split into ranges downloads a ZIP', async ({ page }) => {
+  await page.goto('/#/t/split');
+  await page.locator('#view-app input[type="file"]').setInputFiles([pdfFile('six.pdf', 6)]);
+  await page.getByRole('textbox', { name: /^Pages/ }).fill('1-2,3-6');
+  const { name, bytes } = await runAndDownload(page, 'Split PDF');
+  expect(name).toMatch(/\.zip$/);
+  expect(bytes.subarray(0, 2).toString()).toBe('PK');
+});
+
+test('protect with a password, then unlock the result with it', async ({ page }) => {
+  await page.goto('/#/t/protect');
+  await page.locator('#view-app input[type="file"]').setInputFiles([pdfFile('plain.pdf', 2)]);
+  await page.getByLabel(/^Password/).fill(FIXTURE_PASSWORD);
+  const locked = await runAndDownload(page, 'Protect PDF');
+  expect(locked.bytes.toString('latin1')).toContain('/Encrypt');
+
+  await page.goto('/#/t/unlock');
+  await page.locator('#view-app input[type="file"]').setInputFiles([{ name: 'locked.pdf', mimeType: 'application/pdf', buffer: locked.bytes }]);
+  await page.getByLabel(/^Password/).fill(FIXTURE_PASSWORD);
+  const open = await runAndDownload(page, 'Unlock PDF');
+  expect(open.bytes.subarray(0, 5).toString()).toBe('%PDF-');
+  expect(open.bytes.toString('latin1')).not.toContain('/Encrypt');
+});
+
+test('unlock with a wrong password shows the friendly error', async ({ page }) => {
+  await page.goto('/#/t/protect');
+  await page.locator('#view-app input[type="file"]').setInputFiles([pdfFile('plain.pdf', 1)]);
+  await page.getByLabel(/^Password/).fill(FIXTURE_PASSWORD);
+  const locked = await runAndDownload(page, 'Protect PDF');
+
+  await page.goto('/#/t/unlock');
+  await page.locator('#view-app input[type="file"]').setInputFiles([{ name: 'locked.pdf', mimeType: 'application/pdf', buffer: locked.bytes }]);
+  await page.getByLabel(/^Password/).fill('definitely-not-it');
+  await page.getByRole('button', { name: 'Unlock PDF', exact: true }).click();
+  await expect(page.locator('.fail')).toHaveText('That password is not correct.', { timeout: 90_000 });
+});
+
+test('images to PDF: two PNGs become a two-page PDF', async ({ page }) => {
+  await page.goto('/#/t/images-to-pdf');
+  await page.locator('#view-app input[type="file"]').setInputFiles([pngFile('one.png'), pngFile('two.png')]);
+  const { bytes } = await runAndDownload(page, 'Images to PDF');
+  expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+  expect(await pageCount(bytes)).toBe(2);
+});
+
+test('keyboard: Tab reaches a card, Enter opens it, Back returns home', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'keyboard tabbing is a desktop flow');
+  await page.goto('/');
+  const card = page.getByRole('link', { name: /^Merge PDF/ });
+  await expect(card).toBeVisible();
+  for (let i = 0; i < 40 && !(await card.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+  await expect(card).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Merge PDF' })).toBeFocused();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: /Every PDF tool/ })).toBeVisible();
+});

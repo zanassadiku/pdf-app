@@ -36,6 +36,7 @@ jobs:
         working-directory: web
       - run: npm run typecheck
         working-directory: web
+      # The backend image is ~2 GB (Ghostscript, Tesseract, LibreOffice...): a cold build takes several minutes; 45 min is ample.
       - run: docker compose up -d --build --wait
       - run: npx playwright install --with-deps chromium
         working-directory: web

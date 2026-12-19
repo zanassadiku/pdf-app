@@ -16,7 +16,7 @@ Open http://localhost:8080 for the web app. It is the only published port (bound
 
 ## Web app
 
-Plain TypeScript bundled by esbuild; no framework. In `web/`: `npm ci && npm test` runs the unit tests; `npm run e2e` runs the Playwright tests and needs the stack running.
+Plain TypeScript bundled by esbuild; no framework. In `web/`: `npm ci && npm test` runs the unit tests; `npm run e2e` runs the Playwright tests (desktop and Pixel 7) and needs the stack running; point it elsewhere with `E2E_BASE_URL` (default `http://127.0.0.1:8080`). The e2e suite uploads a handful of files per run, so keep an eye on the 30 uploads/minute rate limit.
 
 ## Test it
 
@@ -34,6 +34,8 @@ Eighteen PDF tools run through the same queue and worker as the converters. `GET
 - **Security:** protect, unlock
 - **Convert:** images-to-pdf, pdf-to-images, html-to-pdf, pdf-to-pdfa
 - A hidden `thumbnails` tool backs the page picker; its pages are served at `/api/jobs/<id>/pages/<n>`.
+
+**Using the PDF tools in the web app.** The home page is a grid of tool cards grouped by Organize, Optimize, Edit, Security and Convert; the first card, Convert, opens the format converter. Pick a card, drop or browse for files (for merge and images-to-pdf, reorder them with the move up/down buttons), set the options, then press the tool's button. Page-based tools (remove, extract, organize, rotate) show page thumbnails you can click or toggle with the keyboard; the typed page fields stay in sync. When the job finishes, a Download link appears; "Start again" clears the page. Everything is keyboard-operable and each tool has its own URL (`#/t/<id>`).
 
 **Lossless vs rewriting.** Organize, edit and security tools (merge, split, remove/extract/reorder, rotate, page numbers, watermark, crop, protect, unlock) only rearrange or annotate objects with pikepdf and do not re-encode your content. These may rewrite content: **compress** (Ghostscript re-encodes images), **repair** when it has to fall back to Ghostscript, **ocr** (rasterises/recompresses pages and adds a text layer) and **pdf-to-pdfa** (Ghostscript). PDF/A output is produced by Ghostscript and is **not validated by an independent validator** (e.g. veraPDF); do not rely on it for archival compliance without checking.
 
