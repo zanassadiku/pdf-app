@@ -17,12 +17,14 @@
   <div class="aurora" aria-hidden="true">
     <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grain"></span>
   </div>
-  <a class="skip" href="#drop">Skip to content</a>
+  <a class="skip" id="skip" href="#main">Skip to content</a>
   <header class="hd">
-    <span class="logo" id="brand"><span class="mark" aria-hidden="true"></span><span>Convert<i>ly</i></span></span>
+    <a class="logo" id="brand" href="#/" aria-label="Convertly home"><span class="mark" aria-hidden="true"></span><span>Convert<i>ly</i></span></a>
     <button class="link" id="theme" type="button"></button>
   </header>
-  <main>
+  <main id="main" tabindex="-1">
+    <div id="view-app"></div>
+    <div id="view-convert" hidden>
     <section class="hero">
       <p class="eyebrow">Documents <span aria-hidden="true">·</span> Images <span aria-hidden="true">·</span> Audio <span aria-hidden="true">·</span> Video <span aria-hidden="true">·</span> Data</p>
       <h1 class="headline">Any file, <em>beautifully</em> converted.</h1>
@@ -43,6 +45,7 @@
     <div class="sr" id="status" role="status" aria-live="polite"></div>
     <section class="idx" id="index" aria-label="Supported formats" hidden></section>
     <section class="panel" id="panel" hidden></section>
+    </div>
   </main>
   <footer class="foot"><span class="dot" aria-hidden="true"></span>Converted on the server and deleted after one hour. No account.</footer>
   <script src="/app.js" defer></script>

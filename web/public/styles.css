@@ -399,3 +399,33 @@ button.fmt[aria-pressed="true"] {
   .burst, .halo, .stream { display: none; }
   .seal .check::after { transform: rotate(45deg); }
 }
+
+/* ---------- Router views, tools home ---------- */
+#view-convert[hidden], #view-app[hidden] { display: none; }
+main:focus { outline: none; }
+a.logo { color: inherit; text-decoration: none; border-radius: var(--r-sm); }
+.tgroup { margin-top: 2rem; }
+.tgrid { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+.tcard {
+  position: relative; display: flex; flex-direction: column; gap: .35rem; min-height: 5.5rem; padding: 1.1rem 1.2rem; border-radius: var(--r-md);
+  color: inherit; text-decoration: none; overflow: hidden;
+  background-color: var(--card); border: 1px solid var(--rim);
+  box-shadow: inset 0 1px 0 var(--hi), 0 1px 2px color-mix(in srgb, var(--shadow) 40%, transparent), 0 24px 60px -28px var(--shadow);
+  transition: transform .45s var(--ease), box-shadow .4s var(--ease), background-color .5s var(--ease), border-color .3s ease;
+  animation: rise .7s var(--ease) backwards; animation-delay: calc(.2s + var(--i, 0) * 45ms);
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .tcard { background-color: color-mix(in srgb, var(--card) 62%, transparent); -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%); }
+}
+a.tcard:hover { transform: translateY(-3px); box-shadow: inset 0 1px 0 var(--hi), 0 30px 60px -26px var(--shadow); border-color: color-mix(in srgb, var(--rose) 60%, var(--rim)); }
+a.tcard:active { transform: translateY(0) scale(.98); transition-duration: .12s; }
+.tt { font-family: var(--display); font-size: 1.25rem; line-height: 1.2; }
+.tb { color: var(--ink-2); font-size: .93rem; }
+.tcard.skel { pointer-events: none; }
+.tcard.skel .tt, .tcard.skel .tb { display: block; height: .9rem; border-radius: 6px; background: color-mix(in srgb, var(--rose) 22%, transparent); animation: breathe 1.6s ease-in-out infinite; }
+.tcard.skel .tt { width: 55%; } .tcard.skel .tb { width: 80%; }
+.tfail { margin-top: 2rem; text-align: center; }
+.tfail p { color: var(--ink-2); }
+.tpage { padding-top: 1rem; }
+.tpage .back { display: inline-flex; align-items: center; min-height: 44px; color: var(--berry); text-decoration: none; font-weight: 600; }
+.tpage .back:hover { text-decoration: underline; }

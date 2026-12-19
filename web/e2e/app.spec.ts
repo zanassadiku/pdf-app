@@ -12,14 +12,32 @@ test.afterEach(async ({ page }) => {
 });
 
 test('home shows the four editorial index rows', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/convert');
   for (const name of ['Documents', 'Images', 'Audio & video', 'Spreadsheets & data']) {
     await expect(page.getByRole('heading', { name })).toBeVisible();
   }
 });
 
-test('converts Markdown to DOCX and downloads it', async ({ page }) => {
+test('home shows the tool grid and navigates by link', async ({ page }) => {
   await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Organize' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Convert Turn any file/ })).toHaveAttribute('href', '#/convert');
+  await page.getByRole('link', { name: /^Merge PDF/ }).click();
+  await expect(page).toHaveURL(/#\/t\/merge$/);
+  await expect(page.getByRole('heading', { name: 'Merge PDF' })).toBeVisible();
+  await page.getByRole('link', { name: 'Convertly home' }).click();
+  await expect(page.getByRole('heading', { name: 'Organize' })).toBeVisible();
+});
+
+test('unknown routes and tools show an in-app message', async ({ page }) => {
+  await page.goto('/#/nope');
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  await page.goto('/#/t/does-not-exist');
+  await expect(page.getByRole('heading', { name: 'Tool not found' })).toBeVisible();
+});
+
+test('converts Markdown to DOCX and downloads it', async ({ page }) => {
+  await page.goto('/#/convert');
   await expect(page.getByRole('heading', { name: 'Documents' })).toBeVisible(); // formats loaded
   await page.locator('#file').setInputFiles({ name: 'notes.md', mimeType: 'text/markdown', buffer: Buffer.from('# Hello\n\nSome *text*.\n') });
   await expect(page.locator('#drop-title')).toHaveText('notes.md');
@@ -33,7 +51,7 @@ test('converts Markdown to DOCX and downloads it', async ({ page }) => {
 });
 
 test('rejects an unsupported file with a plain message', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/convert');
   await expect(page.getByRole('heading', { name: 'Documents' })).toBeVisible();
   await page.locator('#file').setInputFiles({ name: 'mystery.xyz', mimeType: 'application/octet-stream', buffer: Buffer.from('hi') });
   await expect(page.locator('#drop-error')).toContainText("can't convert this file type");
@@ -41,7 +59,7 @@ test('rejects an unsupported file with a plain message', async ({ page }) => {
 
 test('no horizontal scrolling, before and after choosing a file', async ({ page }) => {
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  await page.goto('/');
+  await page.goto('/#/convert');
   await expect(page.getByRole('heading', { name: 'Documents' })).toBeVisible();
   expect(await overflow()).toBeLessThanOrEqual(0);
   await page.locator('#file').setInputFiles({ name: 'a-very-long-file-name-that-keeps-going-and-going-and-going.md', mimeType: 'text/markdown', buffer: Buffer.from('# x\n') });
@@ -52,7 +70,7 @@ test('no horizontal scrolling, before and after choosing a file', async ({ page 
 test('dark mode follows the device, and the toggle overrides and is remembered', async ({ page }) => {
   const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   await page.emulateMedia({ colorScheme: 'dark' });
-  await page.goto('/');
+  await page.goto('/#/convert');
   expect(await bg()).toBe('rgb(42, 20, 31)');
   await page.locator('#theme').click();
   await expect.poll(bg).toBe('rgb(251, 244, 241)'); // the swap runs inside a view transition, one frame later
