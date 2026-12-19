@@ -31,16 +31,21 @@ public class MainActivity extends BridgeActivity {
                 && target.getPort() == page.getPort();
             if (!sameOrigin || path == null || !path.startsWith("/api/jobs/")) return;
 
-            DownloadManager.Request request = new DownloadManager.Request(target)
-                .setMimeType(mimeType)
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,
-                    plainFileName(URLUtil.guessFileName(url, contentDisposition, mimeType)));
-            request.addRequestHeader("User-Agent", userAgent);
             try {
-                ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(request);
+                DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                if (manager == null) {
+                    Toast.makeText(this, "Couldn\u2019t save the file to Downloads.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                DownloadManager.Request request = new DownloadManager.Request(target)
+                    .setMimeType(mimeType)
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,
+                        plainFileName(URLUtil.guessFileName(url, contentDisposition, mimeType)));
+                request.addRequestHeader("User-Agent", userAgent);
+                manager.enqueue(request);
                 Toast.makeText(this, "Downloading to Downloads\u2026", Toast.LENGTH_SHORT).show();
-            } catch (SecurityException | IllegalStateException e) {
+            } catch (SecurityException | IllegalStateException | IllegalArgumentException e) {
                 // e.g. Downloads folder unavailable: tell the user instead of crashing the app.
                 Toast.makeText(this, "Couldn\u2019t save the file to Downloads.", Toast.LENGTH_LONG).show();
             }

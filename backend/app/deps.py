@@ -1,3 +1,4 @@
+import ipaddress
 import time
 from collections.abc import Callable
 from functools import lru_cache
@@ -39,6 +40,17 @@ def get_enqueue(settings: Settings = Depends(get_settings)) -> Callable[[str], N
     return enqueue
 
 
+def _rate_key_for(host: str) -> str:
+    """IPv4 keys on the address; IPv6 on its /64 (one subscriber controls a whole /64)."""
+    try:
+        addr = ipaddress.ip_address(host)
+    except ValueError:
+        return host
+    if addr.version == 6:
+        return str(ipaddress.ip_network(f"{addr}/64", strict=False))
+    return host
+
+
 def rate_limit(
     request: Request,
     r: Redis = Depends(get_redis),
@@ -46,7 +58,7 @@ def rate_limit(
 ) -> None:
     # NOTE: keys on the TCP peer address. Behind nginx/a proxy every client shares the proxy's IP,
     # so X-Forwarded-For must be trusted (from the proxy only) before this is effective in production.
-    ip = request.client.host if request.client else "unknown"
+    ip = _rate_key_for(request.client.host) if request.client else "unknown"
     key = f"rate:{ip}:{int(time.time() // 60)}"
     pipe = r.pipeline(transaction=True)
     pipe.incr(key)
