@@ -62,13 +62,13 @@ An optional Compose profile, `tunnel`, runs a Cloudflare quick tunnel (`cloudfla
 
 ## Android app
 
-`mobile/` holds "Convertly", a thin Capacitor shell. It bundles only a small launcher page; after you enter the server address, the WebView opens your tunnel URL and the normal web UI is served from there. Nothing is converted on the phone. The app stores only the server URL.
+`mobile/` holds "Convertly", a thin Capacitor shell. It bundles only a small launcher page; after you enter the server address, the WebView opens your tunnel URL and the normal web UI is served from there. Nothing is converted on the phone. The app saves the server address, and the WebView also keeps the site's normal browser data (settings such as the theme, cookies, cache) like any browser.
 
 **Prerequisites on the PC:** the Docker stack is running and the tunnel is up (see "Phone access via a tunnel"). The phone must be able to reach the internet.
 
-**Build.** No SDK or JDK is installed by the scripts. They need an Android SDK with platform 34 and build-tools 34, plus JDK 21, already on the machine.
+**Build.** No SDK or JDK is installed by the scripts. They need an Android SDK with platform 34 and build-tools 34, plus JDK 17+ (built with 21), already on the machine. The first build needs internet (npm and Gradle downloads).
 
-- Windows: `powershell -File scripts\build-apk.ps1`
+- Windows: `powershell -ExecutionPolicy Bypass -File scripts\build-apk.ps1`
 - Git Bash/Linux/macOS: `scripts/build-apk.sh` (only syntax-checked so far, not run end to end)
 
 The APK is written to `mobile/dist/convertly-debug.apk` (about 8 MB, git-ignored) and its size and sha256 are printed.
@@ -98,14 +98,20 @@ Requires Android 10 or newer (minSdkVersion 29). That is the first version where
 - The tunnel URL changes every time the tunnel starts, so you must enter the new address each time.
 - The PC and Docker must be on.
 - Cloudflare's free plan caps request bodies at about 100 MB; the app's own limit is 200 MB, so large uploads can fail.
-- The APK is signed with the Android debug key and is marked debuggable: someone with USB debugging access to the phone can read the app's data (only the saved URL). There is no release signing and no Play Store listing; it is sideload only.
+- The APK is signed with the Android debug key and is marked debuggable: someone with USB debugging access to the phone can read the app's data (the saved server address and the WebView's browser data). There is no release signing and no Play Store listing; it is sideload only.
 - iPhone is not built. It would need an Apple Developer account ($99/yr) and a Mac or a cloud build service.
 
 **Troubleshooting.**
 
-- "Can't reach server": check the tunnel is running (`scripts/tunnel-url.*`), that the address is the current one, and that the PC is awake. Use Change address if the URL changed.
-- "That doesn't look like a web address": the address must be one of the allowed forms above.
+- "Can’t reach your server": check the tunnel is running (`scripts/tunnel-url.*`), that the address is the current one, and that the PC is awake. Use Change address if the URL changed.
+- "Use the trycloudflare.com address your computer shows.": the host is not allowed; the address must be one of the allowed forms above.
 - No file in Downloads: check the notification shade for a failed download, and that the link was a conversion/tool result.
+
+**Security notes.**
+
+- The app trusts any `https://*.trycloudflare.com` page it is pointed at, and such pages get the app's native bridge. Only type the address your own computer printed.
+- The APK is debug-signed and debuggable.
+- IPv6 rate limits are per /64 network, not per single address.
 
 ### Real-phone test checklist
 
@@ -121,6 +127,7 @@ Everything below has to be done by the owner on a real phone. The emulator run (
 - [ ] Type a wrong address (for example `https://example.com`): the app rejects it with an error. Then type a well-formed but dead `https://nothing.trycloudflare.com`: the error screen appears; Change address returns to the address form. (Error path and Change address: not yet tested.)
 - [ ] Stop the tunnel (`docker compose stop tunnel`) and reopen the app: error screen with Retry and Change address. Restart the tunnel, enter the new address.
 - [ ] Airplane mode: opening the app shows the error screen.
+- [ ] With the tunnel running, convert a few files from the phone, then run `docker compose logs api` and confirm the logged client IP is the phone's real IP, not a 172.x address.
 - [ ] Negative download filter (not yet tested): a link outside `/api/jobs/` or on another origin must not start a download.
 
 ## Hardening in the Compose stack
