@@ -5,7 +5,8 @@
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "sync": "node build.mjs && cap sync android"
   },
   "dependencies": {
     "@capacitor/android": "~6.2.0",

@@ -26,7 +26,8 @@ if (root) {
         return { status: r.status, body: r.data as unknown };
       },
     },
-    go: url => { window.location.href = url; },
+    // replace(): the launcher is not kept in history, so Back from the app exits instead of reopening it.
+    go: url => { window.location.replace(url); },
   });
   void launcher.start();
 }

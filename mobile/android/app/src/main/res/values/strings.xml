@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Convertly</string>
+    <string name="title_activity_main">Convertly</string>
+    <string name="package_name">systems.digitalflow.convertly</string>
+    <string name="custom_url_scheme">systems.digitalflow.convertly</string>
+</resources>

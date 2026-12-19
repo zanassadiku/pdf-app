@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { ALLOWED_HOST_PATTERNS, parseServerUrl } from './allowed';
+import capConfig from '../capacitor.config';
 
 describe('ALLOWED_HOST_PATTERNS', () => {
   it('is exactly the quick-tunnel wildcard plus the two test hosts', () => {
     expect([...ALLOWED_HOST_PATTERNS]).toEqual(['*.trycloudflare.com', 'localhost', '10.0.2.2']);
+  });
+
+  it('is exactly what the Capacitor WebView may navigate to', () => {
+    expect(capConfig.server?.allowNavigation).toEqual([...ALLOWED_HOST_PATTERNS]);
+    expect(capConfig.server?.cleartext).toBe(false);
+    expect(capConfig.android?.webContentsDebuggingEnabled).toBe(false);
+    expect(capConfig.android?.allowMixedContent).toBe(false);
   });
 });
 
