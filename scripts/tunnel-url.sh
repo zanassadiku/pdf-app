@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 
 echo "WARNING: starting the tunnel makes your converter PUBLIC at a trycloudflare.com URL."
 echo "Stop it with: docker compose stop tunnel"
-if ! out=$(docker compose --profile tunnel up -d --force-recreate tunnel 2>&1); then
+if ! out=$(docker compose --profile tunnel rm -sf tunnel >/dev/null 2>&1 && docker compose --profile tunnel up -d tunnel 2>&1); then
   echo "$out" >&2
   exit 1
 fi
@@ -19,7 +19,7 @@ for _ in $(seq 1 30); do
 done
 
 if [ -z "$url" ]; then
-  echo "No tunnel URL after 60 s. Check: docker compose logs tunnel" >&2
+  echo "No tunnel URL after 60 s. Check: docker compose logs tunnel. Stop it with: docker compose stop tunnel" >&2
   exit 1
 fi
 echo "$url"

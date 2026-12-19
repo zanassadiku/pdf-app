@@ -7,7 +7,8 @@ Set-Location (Join-Path $PSScriptRoot '..')
 Write-Output 'WARNING: starting the tunnel makes your converter PUBLIC at a trycloudflare.com URL.'
 Write-Output 'Stop it with: docker compose stop tunnel'
 
-docker compose --profile tunnel up -d --force-recreate tunnel *> $null
+docker compose --profile tunnel rm -sf tunnel *> $null   # fresh container => fresh logs/URL; leaves web/api/redis alone
+docker compose --profile tunnel up -d tunnel *> $null
 if ($LASTEXITCODE -ne 0) {
     Write-Output 'docker compose failed to start the tunnel (see: docker compose logs tunnel). Stop it with: docker compose stop tunnel'
     exit 1
