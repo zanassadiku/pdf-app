@@ -11,16 +11,16 @@ Add the everyday PDF utilities people know from iLovePDF to Convertly, free and 
 | Group | Tool id | Inputs | Output | Engine |
 |---|---|---|---|---|
 | Organize | `merge` | 2–20 PDFs, user-ordered | 1 PDF | pikepdf (qpdf) |
-| | `split` | 1 PDF; ranges (`1-3,5,8-`) or "every N pages" | ZIP of PDFs (1 PDF if one range) | pikepdf |
+| | `split` | 1 PDF; ranges (`1-3,5,8-`) or "every N pages" | 1 PDF if one file results, otherwise ZIP of PDFs (real extension recorded in the job `dst_fmt`) | pikepdf |
 | | `remove-pages` | 1 PDF; page list | PDF | pikepdf |
 | | `extract-pages` | 1 PDF; page list | PDF | pikepdf |
 | | `organize` | 1 PDF; page order + per-page rotation | PDF | pikepdf |
 | | `rotate` | 1 PDF; 90/180/270, all or ranges | PDF | pikepdf |
 | Optimize | `compress` | 1 PDF; level low/recommended/extreme | PDF | Ghostscript |
-| | `repair` | 1 damaged PDF | PDF | qpdf, then Ghostscript fallback |
+| | `repair` | 1 damaged PDF | PDF | pikepdf recovery (bundled libqpdf), then Ghostscript fallback |
 | | `ocr` | 1 scanned PDF or image; language(s) | searchable PDF | OCRmyPDF + Tesseract |
 | Edit & secure | `page-numbers` | 1 PDF; position, start number, format | PDF | pikepdf + reportlab overlay |
-| | `watermark` | 1 PDF; text (or image), opacity, rotation, position | PDF | reportlab overlay + pikepdf |
+| | `watermark` | 1 PDF; text only (image watermark dropped in v1), opacity, rotation, position | PDF | reportlab overlay + pikepdf |
 | | `crop` | 1 PDF; margins in mm or % | PDF | pikepdf (CropBox) |
 | | `protect` | 1 PDF; password | PDF (AES-256) | pikepdf |
 | | `unlock` | 1 PDF; password (required if user-password protected) | PDF | pikepdf |
@@ -68,7 +68,7 @@ Reuse the whole job system (Redis job store, RQ worker, SSE events, download, 1 
 
 ## Delivery plan
 
-Separate implementation plan (backend tools first, then web), executed with the same subagent-driven process, on the existing branch `feat/conversion-engine` after the glass-and-glow redesign has landed.
+Separate implementation plan (see `docs/superpowers/plans/2026-12-19-pdf-tools.md`, which carries rulings amending this spec: OCR page cap 300, thumbnails as a hidden `thumbnails` tool job, no duplicate pages in `organize`) (backend tools first, then web), executed with the same subagent-driven process, on the existing branch `feat/conversion-engine` after the glass-and-glow redesign has landed.
 
 ## Decisions I made (change any)
 

@@ -9,3 +9,6 @@ pillow-heif>=0.18
 img2pdf>=0.5
 openpyxl>=3.1
 xmltodict>=0.13
+pikepdf>=9.0
+reportlab>=4.2
+ocrmypdf>=16.0

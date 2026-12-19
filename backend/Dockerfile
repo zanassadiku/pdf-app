@@ -12,9 +12,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ffmpeg pandoc poppler-utils librsvg2-bin \
         libreoffice-writer libreoffice-calc \
+        ghostscript tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu tesseract-ocr-fra \
+        tesseract-ocr-spa tesseract-ocr-ita tesseract-ocr-por tesseract-ocr-nld \
         fonts-dejavu fonts-liberation tini \
     && rm -rf /var/lib/apt/lists/* \
-    && pandoc --version | head -1 && ffmpeg -version | head -1
+    && pandoc --version | head -1 && ffmpeg -version | head -1 \
+    && gs --version && tesseract --version | head -1
 
 WORKDIR /srv
 COPY requirements.txt .
