@@ -86,3 +86,31 @@ def test_pdf_to_pdfa(tmp_path):
         meta = p.open_metadata()
         assert meta.get("pdfaid:part") == "2"
     assert res.warnings
+
+
+def _box(path, i=0):
+    with pikepdf.open(path) as p:
+        return tuple(float(v) for v in list(p.pages[i].mediabox)[2:])
+
+
+def test_images_to_pdf_orientation(tmp_path):
+    wide = img(tmp_path / "in-0.png", "red", (120, 80))
+    tall = img(tmp_path / "in-1.png", "red", (80, 120))
+    w, h = _box(run("images-to-pdf", [wide], tmp_path, page_size="a4").path)
+    assert w > h
+    w, h = _box(run("images-to-pdf", [tall], tmp_path, page_size="a4").path)
+    assert h > w
+    w, h = _box(run("images-to-pdf", [wide], tmp_path, page_size="letter", orientation="portrait").path)
+    assert h > w
+    w, h = _box(run("images-to-pdf", [tall], tmp_path, page_size="letter", orientation="landscape").path)
+    assert w > h
+
+
+@needs("gs")
+def test_pdf_to_pdfa_missing_marker_is_an_error(tmp_path, monkeypatch):
+    from app.pdftools import optimize
+
+    monkeypatch.setattr(optimize, "gs", lambda src, dst, extra=(), prefix_args=(): dst.write_bytes(src.read_bytes()) or "")
+    src = make_pdf(tmp_path / "in-0.pdf", 1)
+    with pytest.raises(ConversionError, match="PDF/A"):
+        run("pdf-to-pdfa", [src], tmp_path)

@@ -60,7 +60,7 @@ def _images_to_pdf(files, out_dir, opts, progress):
                 orient = opts["orientation"]
                 if orient == "auto":
                     orient = "landscape" if landscape else "portrait"
-                size = tuple(sorted(base, reverse=(orient == "portrait")))
+                size = tuple(sorted(base, reverse=(orient == "landscape")))
                 layout = img2pdf.get_layout_fun(size, border=(m, m), fit=img2pdf.FitMode.into)
                 data = img2pdf.convert(str(p), layout_fun=layout, rotation=img2pdf.Rotation.ifvalid)
                 with pikepdf.open(io.BytesIO(data)) as part:
@@ -168,13 +168,11 @@ def _pdf_to_pdfa(files, out_dir, opts, progress):
         ], prefix_args=[str(def_ps)])
         if not out.exists():
             raise ConversionError("We couldn't convert this PDF to PDF/A.")
-        with pikepdf.open(out, allow_overwriting_input=True) as pdf:
-            meta = pdf.open_metadata(set_pikepdf_as_editor=False)
-            if meta.get("pdfaid:part") != "2":
-                meta["pdfaid:part"] = "2"
-                meta["pdfaid:conformance"] = "B"
-                pdf.save(out)
-    except (pikepdf.PdfError, OSError):
+        with pikepdf.open(out) as pdf:
+            part = pdf.open_metadata().get("pdfaid:part")
+        if part != "2":
+            raise ConversionError("We couldn't convert this PDF to PDF/A.")
+    except (pikepdf.PdfError, OSError, ValueError, KeyError):
         raise ConversionError("We couldn't convert this PDF to PDF/A.") from None
     finally:
         def_ps.unlink(missing_ok=True)
