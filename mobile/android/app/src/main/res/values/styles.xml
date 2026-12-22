@@ -19,6 +19,6 @@
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
         <!-- Android 12+ system splash: brand paper colour behind the launcher icon. -->
-        <item name="windowSplashScreenBackground">#FBF4F1</item>
+        <item name="windowSplashScreenBackground">#0B0F14</item>
     </style>
 </resources>

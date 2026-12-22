@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// Same checks as web/src/contrast.test.ts, against the launcher's own copy of the Rose Gold tokens.
+// Same checks as web/src/contrast.test.ts, against the launcher's own copy of the dark tokens.
 const lum = (hex: string) => {
   const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
@@ -16,24 +16,24 @@ const mix = (a: string, b: string, wa: number) =>
   hex([1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16) * wa + parseInt(b.slice(i, i + 2), 16) * (1 - wa)));
 
 const css = readFileSync('www/launcher.css', 'utf8');
-/** Token values in file order: [light, dark]. */
+/** Token values in file order (one dark set). */
 const tok = (name: string) => [...css.matchAll(new RegExp(`--${name}:\\s*(#[0-9A-Fa-f]{6})`, 'g'))].map(m => m[1]!);
 const GLASS = 0.62;
 
 describe('launcher.css tokens', () => {
-  it('copies the web UI Rose Gold values (light then dark)', () => {
-    expect(tok('paper')).toEqual(['#FBF4F1', '#2A141F']);
-    expect(tok('ink')).toEqual(['#3B1B2B', '#F3E4E4']);
-    expect(tok('ink-2')).toEqual(['#5A2E43', '#E2C9CF']);
-    expect(tok('berry')).toEqual(['#8E2F5C', '#E39BB8']);
-    expect(tok('berry-2')).toEqual(['#B4485F', '#F2B8A0']);
-    expect(tok('mute')).toEqual(['#7A5A68', '#BFA0AD']);
-    expect(tok('on-berry')).toEqual(['#FFFFFF', '#2A141F']);
-    expect(tok('card')).toEqual(['#FFFFFF', '#3B1E2C']);
-    expect(css).toMatch(/@media \(prefers-color-scheme: dark\)/);
+  it('copies the web UI dark theme values', () => {
+    expect(tok('paper')).toEqual(['#0B0F14']);
+    expect(tok('ink')).toEqual(['#E6EDF3']);
+    expect(tok('ink-2')).toEqual(['#C9D1D9']);
+    expect(tok('berry')).toEqual(['#A78BFA']);
+    expect(tok('berry-2')).toEqual(['#C4B5FD']);
+    expect(tok('mute')).toEqual(['#8B949E']);
+    expect(tok('on-berry')).toEqual(['#0B0F14']);
+    expect(tok('card')).toEqual(['#161B22']);
+    expect(css).toContain('color-scheme: dark;');
   });
 
-  it.each([['light', 0], ['dark', 1]] as const)('%s: text contrast 4.5:1, control borders 3:1', (_n, i) => {
+  it.each([['dark', 0]] as const)('%s: text contrast 4.5:1, control borders 3:1', (_n, i) => {
     const t = (n: string) => tok(n)[i]!;
     expect(ratio(t('ink'), t('paper'))).toBeGreaterThanOrEqual(4.5);
     expect(ratio(t('ink-2'), t('paper'))).toBeGreaterThanOrEqual(4.5);

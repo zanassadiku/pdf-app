@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw
 
 HERE = Path(__file__).resolve().parent
 RES = HERE.parent / 'android' / 'app' / 'src' / 'main' / 'res'
-PAPER = (0xFB, 0xF4, 0xF1, 255)  # --paper, also the splash background in capacitor.config.ts
+PAPER = (0x0B, 0x0F, 0x14, 255)  # dark --paper, also the splash background in capacitor.config.ts
 
 DENSITIES = {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}
 SPLASH = {  # portrait (w, h); landscape is the transpose

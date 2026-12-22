@@ -1,31 +1,21 @@
-/* Convertly launcher: the web UI's Rose Gold tokens (copied from web/public/styles.css, not imported).
-   Hex tokens are parsed by src/contrast.test.ts: order is light, then dark. */
+/* Convertly launcher: the web UI's dark theme tokens (copied from web/public/styles.css, not imported).
+   The site starts dark, so the launcher is always dark. Hex tokens are parsed by src/contrast.test.ts. */
 :root {
-  --paper: #FBF4F1; --ink: #3B1B2B; --ink-2: #5A2E43; --berry: #8E2F5C; --berry-2: #B4485F;
-  --rose: #D98A9A; --mute: #7A5A68; --on-berry: #FFFFFF;
-  --card: #FFFFFF; --blob-1: #F4B8C5; --blob-2: #F6D3B8; --blob-3: #EBB0CB;
-  --shadow: rgba(142, 47, 92, .22); --rim: rgba(255, 255, 255, .75); --hi: rgba(255, 255, 255, .9);
-  --aurora-o: .85;
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #2A141F; --ink: #F3E4E4; --ink-2: #E2C9CF; --berry: #E39BB8; --berry-2: #F2B8A0;
-    --rose: #C97A92; --mute: #BFA0AD; --on-berry: #2A141F;
-    --card: #3B1E2C; --blob-1: #6B2445; --blob-2: #5C3024; --blob-3: #4E2152;
-    --shadow: rgba(0, 0, 0, .45); --rim: rgba(255, 220, 232, .14); --hi: rgba(255, 220, 232, .16);
-    --aurora-o: .9;
-    color-scheme: dark;
-  }
+  --paper: #0B0F14; --ink: #E6EDF3; --ink-2: #C9D1D9; --berry: #A78BFA; --berry-2: #C4B5FD;
+  --rose: #6D28D9; --mute: #8B949E; --on-berry: #0B0F14;
+  --card: #161B22; --blob-1: #2E1065; --blob-2: #111827; --blob-3: #3B0764;
+  --shadow: rgba(0, 0, 0, .5); --rim: rgba(240, 246, 252, .10); --hi: rgba(240, 246, 252, .05);
+  --aurora-o: .35;
+  color-scheme: dark;
 }
 :root {
-  --display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, "URW Palladio L", P052, Georgia, serif;
-  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --display: var(--sans);
   --mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, "Roboto Mono", monospace;
-  --grad: linear-gradient(135deg, var(--berry) 0%, var(--berry-2) 100%);
+  --grad: linear-gradient(180deg, var(--berry) 0%, var(--berry-2) 100%);
   --glow: 0 10px 30px -10px color-mix(in srgb, var(--berry) 55%, transparent);
   --ease: cubic-bezier(.2, .8, .2, 1);
-  --r-lg: 28px; --r-sm: 12px;
+  --r-lg: 14px; --r-sm: 6px;
 }
 
 * { box-sizing: border-box; }
@@ -60,7 +50,7 @@ h2[tabindex="-1"]:focus { outline: none; } /* headings get focus only to move th
 }
 
 .brand { display: flex; align-items: center; justify-content: center; gap: .7rem; }
-.brand h1 { margin: 0; font: 400 2.1rem/1.1 var(--display); letter-spacing: -.015em; }
+.brand h1 { margin: 0; font: 700 2.1rem/1.1 var(--display); letter-spacing: -.015em; }
 .mark {
   position: relative; flex: none; width: 36px; height: 36px; border-radius: 12px; background: var(--grad);
   box-shadow: var(--glow), inset 0 1px 0 rgba(255, 255, 255, .45);
@@ -77,7 +67,7 @@ h2[tabindex="-1"]:focus { outline: none; } /* headings get focus only to move th
   -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2);
   animation: rise .5s var(--ease) backwards;
 }
-.card h2 { margin: 0 0 1rem; font: 400 1.45rem/1.25 var(--display); }
+.card h2 { margin: 0 0 1rem; font: 700 1.45rem/1.25 var(--display); }
 .help { margin: .5rem 0 0; color: var(--ink-2); font-size: .92rem; overflow-wrap: anywhere; }
 
 .field { display: flex; flex-direction: column; }
