@@ -14,12 +14,13 @@ function messageOf(status: number, body: unknown): string {
   return messageFor(status, body);
 }
 
-async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
+async function call<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
     res = await fetch(url, {
       method,
       credentials: 'same-origin',
+      signal,
       headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -33,7 +34,28 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
   return parsed as T;
 }
 
-export const fetchMe = () => call<Me>('GET', '/api/auth/me');
+/** How long startup waits for the session check before treating the visitor as anonymous. */
+export const ME_TIMEOUT_MS = 3000;
+
+function isMe(v: unknown): v is Me {
+  if (typeof v !== 'object' || v === null) return false;
+  const { user, limits } = v as { user?: unknown; limits?: unknown };
+  if (typeof limits !== 'object' || limits === null) return false;
+  const l = limits as Record<string, unknown>;
+  if (typeof l.max_upload_mb !== 'number' || typeof l.retention_hours !== 'number' || typeof l.rate_per_minute !== 'number') return false;
+  if (user === null) return true;
+  const u = user as { id?: unknown; email?: unknown } | undefined;
+  return typeof u === 'object' && typeof u.id === 'number' && typeof u.email === 'string';
+}
+
+/** Never rejects and never hangs: any failure, bad shape or timeout yields the anonymous session. */
+export async function fetchMe(): Promise<Me> {
+  const ctl = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<Me>(resolve => { timer = setTimeout(() => { ctl.abort(); resolve(ANON_ME); }, ME_TIMEOUT_MS); });
+  const request = call<unknown>('GET', '/api/auth/me', undefined, ctl.signal).then(v => (isMe(v) ? v : ANON_ME), () => ANON_ME);
+  try { return await Promise.race([request, timeout]); } finally { clearTimeout(timer); }
+}
 export const signup = async (email: string, password: string) => (await call<{ user: User }>('POST', '/api/auth/signup', { email, password })).user;
 export const login = async (email: string, password: string) => (await call<{ user: User }>('POST', '/api/auth/login', { email, password })).user;
 export const logout = () => call<void>('POST', '/api/auth/logout');

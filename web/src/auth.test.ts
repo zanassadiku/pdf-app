@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, MSG } from './api';
-import { deleteJob, fetchHistory, fetchMe, login, logout, signup } from './auth';
+import { ANON_ME, deleteJob, fetchHistory, fetchMe, ME_TIMEOUT_MS, login, logout, signup } from './auth';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('auth client', () => {
   it('fetchMe returns the parsed body', async () => {
@@ -43,5 +43,31 @@ describe('auth client', () => {
   it('fetchHistory unwraps the jobs list', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(200, { jobs: [{ id: 'a', name: 'n', kind: 'k', status: 'done', created_at: 1, expires_at: 2 }] })));
     expect((await fetchHistory())[0]!.name).toBe('n');
+  });
+});
+
+describe('fetchMe never blocks or breaks startup', () => {
+  it('falls back to ANON_ME on a 200 with a non-JSON body', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html></html>', { status: 200 })));
+    expect(await fetchMe()).toEqual(ANON_ME);
+  });
+  it.each([null, {}, { user: null }, { limits: {} }, { user: 5, limits: ANON_ME.limits }, []])('falls back to ANON_ME for %j', async body => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, body)));
+    expect(await fetchMe()).toEqual(ANON_ME);
+  });
+  it('falls back to ANON_ME on an error status or network failure', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(500, {})));
+    expect(await fetchMe()).toEqual(ANON_ME);
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('x'); }));
+    expect(await fetchMe()).toEqual(ANON_ME);
+  });
+  it('falls back to ANON_ME and aborts when the request hangs', async () => {
+    vi.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    vi.stubGlobal('fetch', vi.fn((_u: string, init: RequestInit) => { signal = init.signal as AbortSignal; return new Promise<Response>(() => {}); }));
+    const p = fetchMe();
+    await vi.advanceTimersByTimeAsync(ME_TIMEOUT_MS);
+    expect(await p).toEqual(ANON_ME);
+    expect(signal?.aborted).toBe(true);
   });
 });

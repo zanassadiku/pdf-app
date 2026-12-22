@@ -87,7 +87,9 @@ let router: ReturnType<typeof createRouter> | undefined;
 // (No top-level await: the bundle is a classic IIFE, so the startup is wrapped in an async function.)
 void (async () => {
   const me = await fetchMe().catch(() => ANON_ME);
-  renderAccountControl($('acct'), me, () => { void logout().finally(() => { window.location.hash = '#/'; window.location.reload(); }); });
+  try {
+    renderAccountControl($('acct'), me, () => { void logout().finally(() => { window.location.hash = '#/'; window.location.reload(); }); });
+  } catch { /* the account control must never stop the app from starting */ }
 
   // ---- Routing: home grid, the converter, tool pages ----
   const mainEl = $('main');
