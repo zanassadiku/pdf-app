@@ -1,0 +1,146 @@
+import hashlib
+import logging
+import sqlite3
+import time
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, Field
+from redis import Redis
+
+from app import accounts
+from app.config import Settings, get_settings
+from app.deps import get_redis, rate_key_for
+from app.limits import limits_for
+from app.session import COOKIE, current_user
+
+log = logging.getLogger(__name__)
+router = APIRouter(prefix="/api/auth")
+
+TOO_MANY = "Too many attempts. Try again later."
+BAD_LOGIN = "Wrong email or password."
+
+
+class Credentials(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=1024)
+
+
+class PasswordBody(BaseModel):
+    password: str = Field(max_length=1024)
+
+
+def _secure(request: Request, settings: Settings) -> bool:
+    mode = settings.cookie_secure.lower()
+    if mode == "true":
+        return True
+    if mode == "false":
+        return False
+    return request.url.scheme == "https"
+
+
+def _email_key(email: str) -> str:
+    return hashlib.sha256(email.strip().lower()[:254].encode("utf-8")).hexdigest()
+
+
+def _guard(request: Request, r: Redis, settings: Settings, email: str) -> None:
+    """429 when this IP made too many attempts this hour, or this email is locked."""
+    ip = rate_key_for(request.client.host) if request.client else "unknown"
+    key = f"auth:ip:{ip}:{int(time.time() // 3600)}"
+    pipe = r.pipeline(transaction=True)
+    pipe.incr(key)
+    pipe.expire(key, 3700)
+    if pipe.execute()[0] > settings.auth_attempts_per_hour:
+        raise HTTPException(status_code=429, detail=TOO_MANY)
+    if email and r.exists(f"auth:lock:{_email_key(email)}"):
+        raise HTTPException(status_code=429, detail=TOO_MANY)
+
+
+def _record_failure(r: Redis, settings: Settings, email: str) -> None:
+    fail, lock = f"auth:fail:{_email_key(email)}", f"auth:lock:{_email_key(email)}"
+    pipe = r.pipeline(transaction=True)
+    pipe.incr(fail)
+    pipe.expire(fail, settings.login_lock_seconds)
+    if pipe.execute()[0] >= settings.login_max_failures:
+        r.set(lock, 1, ex=settings.login_lock_seconds)
+        r.delete(fail)
+
+
+def _start_session(response: Response, request: Request, settings: Settings, user: accounts.User) -> None:
+    ttl = settings.session_days * 86400
+    token = accounts.create_session(settings.accounts_db_path, user.id, ttl)
+    response.set_cookie(COOKIE, token, max_age=ttl, httponly=True, samesite="lax", secure=_secure(request, settings), path="/")
+
+
+def _public_user(user: accounts.User) -> dict:
+    return {"id": user.id, "email": user.email}
+
+
+@router.post("/signup", status_code=201)
+def signup(
+    body: Credentials, request: Request, response: Response,
+    settings: Settings = Depends(get_settings), r: Redis = Depends(get_redis),
+) -> dict:
+    _guard(request, r, settings, "")
+    email = accounts.normalize_email(body.email)
+    if email is None:
+        raise HTTPException(status_code=422, detail="Enter a valid email address.")
+    if not accounts.password_ok(body.password):
+        raise HTTPException(status_code=422, detail="Use a password of 8 to 128 characters.")
+    user = accounts.create_user(settings.accounts_db_path, email, accounts.hash_password(body.password))
+    if user is None:
+        raise HTTPException(status_code=409, detail="An account with this email already exists.")
+    _start_session(response, request, settings, user)
+    return {"user": _public_user(user)}
+
+
+@router.post("/login")
+def login(
+    body: Credentials, request: Request, response: Response,
+    settings: Settings = Depends(get_settings), r: Redis = Depends(get_redis),
+) -> dict:
+    email = accounts.normalize_email(body.email) or body.email.strip().lower()[:254]
+    _guard(request, r, settings, email)
+    user = accounts.get_user_by_email(settings.accounts_db_path, email)
+    good = accounts.verify_password(body.password, user.password_hash if user else accounts.dummy_hash())
+    if user is None or not good:
+        _record_failure(r, settings, email)
+        raise HTTPException(status_code=401, detail=BAD_LOGIN)
+    r.delete(f"auth:fail:{_email_key(email)}")
+    accounts.purge_sessions(settings.accounts_db_path)
+    _start_session(response, request, settings, user)
+    return {"user": _public_user(user)}
+
+
+@router.post("/logout", status_code=204)
+def logout(request: Request, settings: Settings = Depends(get_settings)) -> Response:
+    token = request.cookies.get(COOKIE)
+    if token:
+        try:
+            accounts.delete_session(settings.accounts_db_path, token)
+        except sqlite3.Error:
+            log.warning("could not delete a session row")
+    out = Response(status_code=204)
+    out.delete_cookie(COOKIE, path="/")
+    return out
+
+
+@router.get("/me")
+def me(user=Depends(current_user), settings: Settings = Depends(get_settings)) -> dict:
+    return {"user": _public_user(user) if user else None, "limits": limits_for(user, settings).public()}
+
+
+@router.delete("/account", status_code=204)
+def delete_account(
+    body: PasswordBody, request: Request,
+    user=Depends(current_user), settings: Settings = Depends(get_settings), r: Redis = Depends(get_redis),
+) -> Response:
+    if user is None:
+        raise HTTPException(status_code=401, detail="Please log in first.")
+    _guard(request, r, settings, user.email)
+    if not accounts.verify_password(body.password, user.password_hash):
+        _record_failure(r, settings, user.email)
+        raise HTTPException(status_code=401, detail=BAD_LOGIN)
+    accounts.delete_user(settings.accounts_db_path, user.id)
+    out = Response(status_code=204)
+    out.delete_cookie(COOKIE, path="/")
+    return out

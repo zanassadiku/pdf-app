@@ -12,9 +12,10 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 from redis import Redis
 
-from app import jobs, pipeline, registry, tools_api
+from app import auth_api, jobs, pipeline, registry, tools_api
 from app.api_common import BUSY, JobId, CHUNK, check_capacity, content_disposition, public_job, require_job
 from app.config import Settings, get_settings
+from app.session import require_same_origin
 from app.deps import get_enqueue, get_redis, rate_limit
 from app.converters.images import MAX_DPI
 from app.converters import data as data_mod, documents as documents_mod, images as images_mod, media as media_mod
@@ -316,6 +317,7 @@ def job_download(
     )
 
 
-app = FastAPI(title="Universal Converter API")
+app = FastAPI(title="Universal Converter API", dependencies=[Depends(require_same_origin)])
 app.include_router(router)
 app.include_router(tools_api.router)
+app.include_router(auth_api.router)

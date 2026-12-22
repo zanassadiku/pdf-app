@@ -51,6 +51,9 @@ def _rate_key_for(host: str) -> str:
     return host
 
 
+rate_key_for = _rate_key_for  # public name for other modules
+
+
 def rate_limit(
     request: Request,
     r: Redis = Depends(get_redis),

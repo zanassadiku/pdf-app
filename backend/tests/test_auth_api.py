@@ -1,0 +1,134 @@
+import pytest
+
+from app import accounts
+
+OK = {"Origin": "http://testserver"}
+EMAIL, PW = "Zana@Example.com", "correct horse battery"
+
+
+@pytest.fixture
+def client(make_client):
+    return make_client(run_inline=False)
+
+
+def signup(c, email=EMAIL, pw=PW):
+    return c.post("/api/auth/signup", json={"email": email, "password": pw})
+
+
+def test_signup_sets_a_hardened_cookie_and_returns_the_user(client):
+    res = signup(client)
+    assert res.status_code == 201
+    assert res.json()["user"]["email"] == "zana@example.com"
+    cookie = res.headers["set-cookie"].lower()
+    assert "cv_session=" in cookie and "httponly" in cookie and "samesite=lax" in cookie
+    assert "secure" not in cookie  # auto + plain http
+    assert "max-age=2592000" in cookie
+
+
+def test_secure_flag_follows_the_setting(client, settings):
+    settings.cookie_secure = "true"
+    assert "secure" in signup(client).headers["set-cookie"].lower()
+
+
+@pytest.mark.parametrize(
+    "email,pw,status",
+    [("not-an-email", PW, 422), ("a@b.co", "short", 422), ("a@b.co", "x" * 129, 422)],
+)
+def test_signup_validation(client, email, pw, status):
+    assert signup(client, email, pw).status_code == status
+
+
+def test_signup_duplicate_email_is_409(client):
+    assert signup(client).status_code == 201
+    client.cookies.clear()  # a logged-in browser would send its Origin; this test is about the duplicate
+    assert signup(client, email="ZANA@example.com").status_code == 409
+
+
+def test_me_when_logged_out_and_in(client):
+    out = client.get("/api/auth/me").json()
+    assert out["user"] is None and out["limits"]["retention_hours"] == 1
+    signup(client)
+    me = client.get("/api/auth/me").json()
+    assert me["user"]["email"] == "zana@example.com"
+    assert me["limits"] == {"max_upload_mb": 400, "retention_hours": 24, "rate_per_minute": 60}
+
+
+def test_login_logout_roundtrip(client):
+    signup(client)
+    client.post("/api/auth/logout", headers=OK)
+    assert client.get("/api/auth/me").json()["user"] is None
+    res = client.post("/api/auth/login", json={"email": EMAIL, "password": PW})
+    assert res.status_code == 200 and res.json()["user"]["email"] == "zana@example.com"
+    assert client.get("/api/auth/me").json()["user"] is not None
+    assert client.post("/api/auth/logout", headers=OK).status_code == 204
+    assert client.get("/api/auth/me").json()["user"] is None
+
+
+def test_wrong_password_and_unknown_email_look_identical(client):
+    signup(client)
+    client.cookies.clear()
+    a = client.post("/api/auth/login", json={"email": EMAIL, "password": "nope nope nope"})
+    b = client.post("/api/auth/login", json={"email": "ghost@example.com", "password": "nope nope nope"})
+    assert a.status_code == b.status_code == 401
+    assert a.json() == b.json() == {"detail": "Wrong email or password."}
+
+
+def test_lockout_after_five_failures_even_for_the_right_password(client):
+    signup(client)
+    client.cookies.clear()
+    for _ in range(5):
+        assert client.post("/api/auth/login", json={"email": EMAIL, "password": "bad bad bad"}).status_code == 401
+    locked = client.post("/api/auth/login", json={"email": EMAIL, "password": PW})
+    assert locked.status_code == 429 and "Try again later" in locked.json()["detail"]
+
+
+def test_unknown_emails_lock_the_same_way(client):
+    for _ in range(5):
+        assert client.post("/api/auth/login", json={"email": "ghost@example.com", "password": "bad bad bad"}).status_code == 401
+    assert client.post("/api/auth/login", json={"email": "ghost@example.com", "password": "bad bad bad"}).status_code == 429
+
+
+def test_success_clears_the_failure_counter(client):
+    signup(client)
+    client.cookies.clear()
+    for _ in range(4):
+        client.post("/api/auth/login", json={"email": EMAIL, "password": "bad bad bad"})
+    assert client.post("/api/auth/login", json={"email": EMAIL, "password": PW}).status_code == 200
+    client.cookies.clear()  # the new session cookie would trigger the same-origin check
+    for _ in range(4):
+        assert client.post("/api/auth/login", json={"email": EMAIL, "password": "bad bad bad"}).status_code == 401
+
+
+def test_per_ip_attempt_cap(client, settings):
+    settings.auth_attempts_per_hour = 3
+    codes = [client.post("/api/auth/login", json={"email": f"u{i}@example.com", "password": "bad bad bad"}).status_code for i in range(4)]
+    assert codes == [401, 401, 401, 429]
+
+
+def test_cross_site_requests_with_the_cookie_are_blocked(client):
+    signup(client)
+    assert client.post("/api/auth/logout").status_code == 403  # no Origin or Referer
+    assert client.post("/api/auth/logout", headers={"Origin": "http://evil.example"}).status_code == 403
+    assert client.post("/api/auth/logout", headers={"Referer": "http://testserver/x"}).status_code == 204
+
+
+def test_requests_without_the_cookie_are_not_origin_checked(client):
+    assert signup(client).status_code == 201  # no cookie yet, no Origin header: fine
+
+
+def test_a_tampered_cookie_means_anonymous(client):
+    signup(client)
+    client.cookies.set("cv_session", "garbage")
+    assert client.get("/api/auth/me").json()["user"] is None
+
+
+def test_delete_account_needs_the_password_and_removes_everything(client, settings):
+    signup(client)
+    assert client.request("DELETE", "/api/auth/account", json={"password": "wrong wrong"}, headers=OK).status_code == 401
+    assert client.request("DELETE", "/api/auth/account", json={"password": PW}, headers=OK).status_code == 204
+    assert accounts.get_user_by_email(settings.accounts_db_path, "zana@example.com") is None
+    assert client.get("/api/auth/me").json()["user"] is None
+
+
+def test_delete_account_requires_login(client):
+    assert client.request("DELETE", "/api/auth/account", json={"password": PW}, headers=OK).status_code == 401
