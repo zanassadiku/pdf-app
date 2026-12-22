@@ -746,3 +746,14 @@ a.tcard:active { transform: translateY(0) scale(.98); transition-duration: .12s;
 @media (prefers-reduced-motion: reduce) {
   .pgbtn:hover, .pgbtn:active { transform: none; }
 }
+
+/* ---------- Account control ---------- */
+.acct { position: relative; display: flex; align-items: center; margin-right: .6rem; }
+.acct-btn { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-menu { position: absolute; right: 0; top: calc(100% + .5rem); z-index: 40; min-width: 11rem; padding: .4rem; display: grid; gap: .1rem; border-radius: 1rem;
+  border: 1px solid var(--hi); background: color-mix(in srgb, var(--paper) 86%, transparent); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 24px 48px -24px var(--berry); animation: rise .25s var(--ease) backwards; }
+.acct-menu[hidden] { display: none; }
+.acct-menu a, .acct-menu button { display: block; width: 100%; padding: .6rem .8rem; border: 0; border-radius: .7rem; background: none; font: inherit; font-size: .88rem; text-align: left; color: var(--ink); text-decoration: none; cursor: pointer; }
+.acct-menu a:hover, .acct-menu button:hover, .acct-menu a:focus-visible, .acct-menu button:focus-visible { background: color-mix(in srgb, var(--berry) 12%, transparent); color: var(--berry); }
+@media (prefers-reduced-motion: reduce) { .acct-menu { animation: none; } }

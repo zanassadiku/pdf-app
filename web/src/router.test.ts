@@ -16,6 +16,10 @@ describe('parseHash', () => {
     ['#/t/' + 'a'.repeat(41), { name: 'notfound' }],
     ['#/nope', { name: 'notfound' }],
     ['#/convert/x', { name: 'notfound' }],
+    ['#/login', { name: 'login' }],
+    ['#/signup', { name: 'signup' }],
+    ['#/account', { name: 'account' }],
+    ['#/login/x', { name: 'notfound' }],
   ];
   it.each(table)('%j', (hash, route) => expect(parseHash(hash)).toEqual(route));
   it('accepts a 40-character id', () => expect(parseHash('#/t/' + 'a'.repeat(40))).toEqual({ name: 'tool', id: 'a'.repeat(40) }));
@@ -23,7 +27,7 @@ describe('parseHash', () => {
 
 describe('hashFor', () => {
   it('round-trips', () => {
-    for (const r of [{ name: 'home' }, { name: 'convert' }, { name: 'tool', id: 'split' }] as Route[]) {
+    for (const r of [{ name: 'home' }, { name: 'convert' }, { name: 'tool', id: 'split' }, { name: 'login' }, { name: 'signup' }, { name: 'account' }] as Route[]) {
       expect(parseHash(hashFor(r))).toEqual(r);
     }
     expect(hashFor({ name: 'home' })).toBe('#/');

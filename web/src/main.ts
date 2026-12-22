@@ -8,6 +8,8 @@ import { createAppView } from './appview';
 import { createRouter } from './router';
 import { fetchTools, uploadTool } from './toolsApi';
 import { initHeader } from './header';
+import { ANON_ME, fetchMe, logout } from './auth';
+import { renderAccountControl } from './authHeader';
 
 const store = createStore();
 const ctl = createController(store, { fetchFormats, uploadJob, watchJob });
@@ -48,7 +50,7 @@ drop.addEventListener('click', e => dropClick(e, (browse as HTMLButtonElement).d
 window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', e => e.preventDefault());
 document.addEventListener('paste', e => {
-  if (router.current().name !== 'convert') return;
+  if (router?.current().name !== 'convert') return;
   pickFiles(e.clipboardData?.files, ctl.chooseFile, say);
 });
 
@@ -79,13 +81,22 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 
 void ctl.load();
 
-// ---- Routing: home grid, the converter, tool pages ----
-const mainEl = $('main');
-const app = createAppView({
-  doc: document, appView: $('view-app'), convertView: $('view-convert'), mainEl,
-  fetchTools, toolApi: { uploadTool, fetchJob, watchJob }, scrollTop: () => window.scrollTo(0, 0),
-});
-const router = createRouter(window, app.onRoute);
-initHeader(window);
-// "Skip to content" must not touch the hash (it is the router's state).
-$('skip').addEventListener('click', e => { e.preventDefault(); mainEl.focus(); });
+let router: ReturnType<typeof createRouter> | undefined;
+
+// ---- Accounts: read the session once; login and logout reload the page so every cached limit refreshes ----
+// (No top-level await: the bundle is a classic IIFE, so the startup is wrapped in an async function.)
+void (async () => {
+  const me = await fetchMe().catch(() => ANON_ME);
+  renderAccountControl($('acct'), me, () => { void logout().finally(() => { window.location.hash = '#/'; window.location.reload(); }); });
+
+  // ---- Routing: home grid, the converter, tool pages ----
+  const mainEl = $('main');
+  const app = createAppView({
+    doc: document, appView: $('view-app'), convertView: $('view-convert'), mainEl,
+    fetchTools, toolApi: { uploadTool, fetchJob, watchJob }, scrollTop: () => window.scrollTo(0, 0),
+  });
+  router = createRouter(window, app.onRoute);
+  initHeader(window);
+  // "Skip to content" must not touch the hash (it is the router's state).
+  $('skip').addEventListener('click', e => { e.preventDefault(); mainEl.focus(); });
+})();
