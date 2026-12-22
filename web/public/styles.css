@@ -110,7 +110,13 @@ main { flex: 1; padding-block: 1.5rem 2.5rem; }
 .flow-track { display: flex; gap: .6rem; width: max-content; animation: flow-l 38s linear infinite; }
 .flow-rail.r .flow-track { animation-name: flow-r; }
 .fchip { padding: .38rem .9rem; border-radius: var(--r-sm); font-size: .8rem; font-weight: 600; letter-spacing: .08em; color: var(--berry);
-  border: 1px solid var(--rim); background: color-mix(in srgb, var(--card) 60%, transparent); }
+  border: 1px solid var(--rim); background: color-mix(in srgb, var(--card) 60%, transparent); text-decoration: none;
+  transition: background-color .2s ease, border-color .2s ease, color .2s ease; }
+a.fchip:hover, a.fchip:focus-visible { background: var(--berry); border-color: var(--berry); color: var(--on-berry); }
+a.fchip:focus-visible { outline-offset: 1px; }
+/* Hold the strip still while someone points at or tabs into it, so a chip can be clicked. */
+.flow:hover .flow-track, .flow:focus-within .flow-track { animation-play-state: paused; }
+.flow-rail { padding-block: 3px; } /* room for the focus ring */
 @keyframes flow-l { to { transform: translateX(-50%); } }
 @keyframes flow-r { from { transform: translateX(-50%); } to { transform: translateX(0); } }
 @media (prefers-reduced-motion: reduce) { .flow, .flow-track { animation: none; } .flow-rail { overflow-x: auto; } }
@@ -460,6 +466,13 @@ button.fmt[aria-pressed="true"] {
 main:focus { outline: none; }
 a.logo { color: inherit; text-decoration: none; border-radius: var(--r-sm); }
 .tgroup { margin-top: 2rem; }
+/* Home tool groups: a centred column, each row of cards centred, the heading centred between two rules. */
+.home .tgroup { max-width: 78rem; margin-inline: auto; }
+.home .tgroup .tgrid { display: flex; flex-wrap: wrap; justify-content: center; }
+.home .tgroup .tcard { flex: 1 1 15rem; max-width: 18.5rem; }
+.home .tgroup .lede { justify-content: center; }
+.home .tgroup .lede::before { content: ""; flex: 1; height: 1px; background: linear-gradient(270deg, color-mix(in srgb, var(--rose) 70%, transparent), transparent); }
+@media (max-width: 520px) { .home .tgroup .tcard { max-width: none; flex-basis: 100%; } }
 .tgrid { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
 .tcard {
   position: relative; display: flex; flex-direction: column; gap: .35rem; min-height: 5.5rem; padding: 1.1rem 1.2rem; border-radius: var(--r-md);

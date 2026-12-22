@@ -3,12 +3,18 @@ import { hashFor, type Route } from './router';
 import type { ToolsCatalog } from './tools-types';
 
 const FORMATS = ['PDF', 'DOCX', 'JPG', 'PNG', 'MP3', 'MP4', 'XLSX', 'CSV', 'EPUB', 'TXT', 'HTML', 'WEBP'];
-/** Decorative marquee of format chips; the list is doubled so the loop is seamless. */
+/**
+ * Moving strip of format chips; each chip opens the converter. The list is doubled so the loop is seamless:
+ * only the first copy on the first rail is reachable by keyboard and screen readers, the rest are visual repeats.
+ */
+const chip = (f: string, repeat: boolean) =>
+  h('a', { class: 'fchip', href: hashFor({ name: 'convert' }), 'aria-label': repeat ? undefined : `Convert ${f} files`,
+    'aria-hidden': repeat ? 'true' : undefined, tabindex: repeat ? '-1' : undefined }, f);
 const rail = (dir: 'l' | 'r') =>
   h('div', { class: `flow-rail ${dir}` },
-    h('div', { class: 'flow-track' }, ...[...FORMATS, ...FORMATS].map(f => h('span', { class: 'fchip' }, f))));
+    h('div', { class: 'flow-track' }, ...[...FORMATS, ...FORMATS].map((f, i) => chip(f, dir === 'r' || i >= FORMATS.length))));
 const flow = () =>
-  h('div', { class: 'flow', 'aria-hidden': 'true' }, rail('l'), rail('r'));
+  h('div', { class: 'flow' }, rail('l'), rail('r'));
 
 const card = (route: Route, title: string, blurb: string, i: number) => {
   const a = h('a', { class: 'tcard', href: hashFor(route) }, h('span', { class: 'tt' }, title), h('span', { class: 'tb' }, blurb));
@@ -43,7 +49,7 @@ export function renderHowPage(loggedIn: boolean): HTMLElement {
     h('p', { class: 'how-back' }, h('a', { class: 'btn ghost', href: hashFor({ name: 'home' }) }, 'See all tools')));
 }
 
-/** "How it works / Why Convertly / Free account" explainer under the tools. */
+/** "How it works / Why Convertly / Free account" explainer for the How it works page. */
 function about(loggedIn: boolean): HTMLElement {
   const steps = h('ol', { class: 'steps' }, ...STEPS.map(([t, b], i) => {
     const li = h('li', { class: 'step' }, h('span', { class: 'st-n', 'aria-hidden': 'true' }, String(i + 1)), h('span', { class: 'st-t' }, t), h('span', { class: 'st-b' }, b));
@@ -71,7 +77,6 @@ export function renderHome(
   catalog: ToolsCatalog | null,
   state: 'loading' | 'ready' | 'failed',
   go: (r: Route) => void,
-  loggedIn = false,
 ): HTMLElement {
   const root = h('div', { class: 'home' });
   root.append(
@@ -95,6 +100,5 @@ export function renderHome(
       if (tools.length) root.append(section(g.title, tools.map(t => card({ name: 'tool', id: t.id }, t.title, t.blurb, i++))));
     }
   }
-  root.append(about(loggedIn));
   return root;
 }

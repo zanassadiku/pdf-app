@@ -38,7 +38,7 @@ export function createAppView(d: AppViewDeps) {
 
   function build(): void {
     if (route.name === 'home') {
-      appView.append(renderHome(catalog, state, retry, !!d.auth.me.user));
+      appView.append(renderHome(catalog, state, retry));
     } else if (route.name === 'tool') {
       const id = route.id;
       const tool = catalog?.tools.find(t => t.id === id);

@@ -45,34 +45,45 @@ describe('renderHome', () => {
   });
 });
 
-describe('about section', () => {
-  const about = (el: HTMLElement) => el.querySelector('section.about')!;
-  it('comes after the tools in every state', () => {
+describe('home extras', () => {
+  it('no longer carries the explainer (it lives on #/how)', () => {
     for (const [c, s] of [[catalog, 'ready'], [null, 'loading'], [null, 'failed']] as const) {
-      const el = renderHome(c, s, go);
-      expect(el.lastElementChild).toBe(about(el));
+      expect(renderHome(c, s, go).querySelector('section.about')).toBeNull();
     }
   });
+  it('format chips open the converter; only one copy is reachable by keyboard and screen readers', () => {
+    const chips = [...renderHome(catalog, 'ready', go).querySelectorAll<HTMLAnchorElement>('.flow a.fchip')];
+    expect(chips.length).toBeGreaterThan(0);
+    expect(chips.every(a => a.getAttribute('href') === '#/convert')).toBe(true);
+    const reachable = chips.filter(a => a.getAttribute('aria-hidden') !== 'true');
+    expect(reachable.map(a => a.textContent)).toEqual(['PDF', 'DOCX', 'JPG', 'PNG', 'MP3', 'MP4', 'XLSX', 'CSV', 'EPUB', 'TXT', 'HTML', 'WEBP']);
+    expect(reachable.every(a => !a.hasAttribute('tabindex') && a.getAttribute('aria-label') === `Convert ${a.textContent} files`)).toBe(true);
+    expect(chips.filter(a => a.getAttribute('aria-hidden') === 'true').every(a => a.getAttribute('tabindex') === '-1')).toBe(true);
+    expect(renderHome(catalog, 'ready', go).querySelector('.flow[aria-hidden]')).toBeNull();
+  });
+});
+
+describe('explainer on the How it works page', () => {
+  const about = (el: HTMLElement) => el.querySelector('section.about')!;
   it('explains how it works in three ordered steps', () => {
-    const steps = [...about(renderHome(catalog, 'ready', go)).querySelectorAll('ol.steps > li')];
+    const steps = [...about(renderHowPage(false)).querySelectorAll('ol.steps > li')];
     expect(steps.map(li => li.querySelector('.st-t')!.textContent)).toEqual(['Pick a tool', 'Drop your file', 'Download the result']);
   });
   it('lists the four reasons, including iPhone via Safari', () => {
-    const a = about(renderHome(catalog, 'ready', go));
+    const a = about(renderHowPage(false));
     expect([...a.querySelectorAll('.why .tt')].map(t => t.textContent)).toEqual(['Free', 'Private', 'Every format', 'Works everywhere']);
     expect(a.textContent).toContain('Add to Home Screen');
   });
   it('labels its headings for screen readers', () => {
-    const a = about(renderHome(catalog, 'ready', go));
+    const a = about(renderHowPage(false));
     expect([...a.querySelectorAll('h2')].map(h => h.textContent)).toEqual(['How it works', 'Why Convertly', 'Free account (optional)']);
     for (const s of a.querySelectorAll('section[aria-labelledby]')) {
       expect(a.querySelector(`#${s.getAttribute('aria-labelledby')}`)).not.toBeNull();
     }
   });
   it('shows Create account only to anonymous visitors', () => {
-    const anon = about(renderHome(catalog, 'ready', go));
-    expect(anon.querySelector('a[href="#/signup"]')!.textContent).toBe('Create account');
-    const inside = about(renderHome(catalog, 'ready', go, true));
+    expect(about(renderHowPage(false)).querySelector('a[href="#/signup"]')!.textContent).toBe('Create account');
+    const inside = about(renderHowPage(true));
     expect(inside.querySelector('a[href="#/signup"]')).toBeNull();
     expect(inside.querySelector('a[href="#/account"]')!.textContent).toBe('Open my account');
   });
