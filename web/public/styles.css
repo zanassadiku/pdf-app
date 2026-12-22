@@ -103,23 +103,6 @@ main { flex: 1; padding-block: 1.5rem 2.5rem; }
 .headline em { font-style: normal; color: var(--berry); }
 .sub { max-width: 34rem; margin: 1.2rem auto 0; color: var(--ink-2); font-size: clamp(1rem, 2.4vw, 1.12rem); animation: rise .9s var(--ease) .26s backwards; }
 
-/* ---------- Home: format flow ---------- */
-.flow { position: relative; margin: 2rem auto 0; max-width: 54rem; display: grid; gap: .55rem; animation: rise .9s var(--ease) .38s backwards;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
-.flow-rail { overflow: hidden; }
-.flow-track { display: flex; gap: .6rem; width: max-content; animation: flow-l 38s linear infinite; }
-.flow-rail.r .flow-track { animation-name: flow-r; }
-.fchip { padding: .38rem .9rem; border-radius: var(--r-sm); font-size: .8rem; font-weight: 600; letter-spacing: .08em; color: var(--berry);
-  border: 1px solid var(--rim); background: color-mix(in srgb, var(--card) 60%, transparent); text-decoration: none;
-  transition: background-color .2s ease, border-color .2s ease, color .2s ease; }
-a.fchip:hover, a.fchip:focus-visible { background: var(--berry); border-color: var(--berry); color: var(--on-berry); }
-a.fchip:focus-visible { outline-offset: 1px; }
-/* Hold the strip still while someone points at or tabs into it, so a chip can be clicked. */
-.flow:hover .flow-track, .flow:focus-within .flow-track { animation-play-state: paused; }
-.flow-rail { padding-block: 3px; } /* room for the focus ring */
-@keyframes flow-l { to { transform: translateX(-50%); } }
-@keyframes flow-r { from { transform: translateX(-50%); } to { transform: translateX(0); } }
-@media (prefers-reduced-motion: reduce) { .flow, .flow-track { animation: none; } .flow-rail { overflow-x: auto; } }
 
 /* ---------- Header: sticky glass bar, tool links, living logo ---------- */
 .hd { position: sticky; top: 0; z-index: 20; gap: 1rem; transition: padding .35s var(--ease), background-color .4s var(--ease), box-shadow .4s var(--ease), border-color .4s var(--ease); border-bottom: 1px solid transparent; }
@@ -466,13 +449,6 @@ button.fmt[aria-pressed="true"] {
 main:focus { outline: none; }
 a.logo { color: inherit; text-decoration: none; border-radius: var(--r-sm); }
 .tgroup { margin-top: 2rem; }
-/* Home tool groups: the block of card columns is centred on the page, cards fill from the left,
-   and the heading starts at the left edge of the first card. Every group shares the same columns. */
-.home .tgroup { max-width: 78rem; margin-inline: auto; display: grid; gap: .9rem; justify-content: center;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 18rem)); }
-.home .tgroup .tgrid { display: contents; }
-.home .tgroup .lede { grid-column: 1 / -1; }
-@media (max-width: 520px) { .home .tgroup { grid-template-columns: minmax(0, 1fr); } }
 .tgrid { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
 .tcard {
   position: relative; display: flex; flex-direction: column; gap: .35rem; min-height: 5.5rem; padding: 1.1rem 1.2rem; border-radius: var(--r-md);
@@ -863,3 +839,64 @@ a.tcard:hover { transform: translateY(-1px); box-shadow: 0 4px 14px -4px var(--s
 .stats-since { margin: 0 0 .7rem; color: var(--mute); font-size: .72rem; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; }
 .stats-line { margin: 0; color: var(--mute); font-size: clamp(1rem, 2.2vw, 1.15rem); line-height: 1.6; }
 .stats-line strong { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ---------- Home: upload card + four info blocks (simple, calm) ---------- */
+.home .hero { padding-bottom: 0; }
+.hdrop {
+  position: relative; max-width: 42rem; margin: clamp(1.6rem, 4vw, 2.4rem) auto 0; padding: clamp(2rem, 5vw, 2.8rem) 1.5rem;
+  display: grid; justify-items: center; gap: .35rem; text-align: center; cursor: pointer;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 6%, transparent), 0 12px 32px -18px color-mix(in srgb, var(--ink) 30%, transparent);
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+.hdrop:hover, .hdrop.over { border-color: var(--berry); }
+.hdrop.over { box-shadow: 0 0 0 4px color-mix(in srgb, var(--berry) 18%, transparent); }
+.hdrop-ico { color: var(--berry); margin-bottom: .4rem; }
+.hdrop-ico .ico { width: 2.6rem; height: 2.6rem; stroke-width: 1.7; }
+.hdrop-t { margin: 0; font-size: clamp(1.25rem, 3vw, 1.55rem); font-weight: 700; letter-spacing: -.01em; }
+.hdrop-s { margin: 0 0 1.1rem; color: var(--mute); }
+.hpick { display: inline-flex; align-items: center; gap: .5rem; padding-inline: 1.4rem; }
+.hpick .ico { width: 1.15rem; height: 1.15rem; stroke-width: 2.2; }
+
+.ico { width: 1.2rem; height: 1.2rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+.hgrid { max-width: 72rem; margin: clamp(3rem, 8vw, 5rem) auto 0; display: grid; gap: clamp(2.4rem, 5vw, 3.6rem) clamp(2rem, 6vw, 5rem); }
+@media (min-width: 900px) { .hgrid { grid-template-columns: 1.35fr 1fr; } }
+.hinfo { min-width: 0; }
+.hinfo-t { display: flex; align-items: center; gap: .55rem; margin: 0 0 .6rem; font-size: 1.3rem; font-weight: 700; letter-spacing: -.01em; }
+.hinfo-t .ico { color: var(--berry); }
+.hinfo-p { margin: 0 0 1.1rem; color: var(--ink-2); line-height: 1.6; max-width: 38rem; }
+.hlist-h { margin: 0 0 .6rem; color: var(--mute); font-size: .72rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
+
+.hpoints { list-style: none; margin: 0; padding: 0; display: grid; gap: .9rem; }
+.hpoints li { display: flex; gap: .75rem; align-items: flex-start; color: var(--ink-2); line-height: 1.5; }
+.hpoints li .ico { margin-top: .12rem; padding: .3rem; box-sizing: content-box; border-radius: var(--r-sm); color: var(--berry);
+  background: color-mix(in srgb, var(--berry) 12%, transparent); }
+.hpoints strong { color: var(--ink); font-weight: 650; }
+
+.hcats { display: flex; flex-wrap: wrap; gap: .3rem .5rem; margin-bottom: 1.1rem; }
+.hcat { padding: .35rem .7rem; border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: var(--ink-2);
+  font: inherit; font-size: .92rem; font-weight: 600; cursor: pointer; transition: color .2s ease, background-color .2s ease, border-color .2s ease; }
+.hcat sup { margin-left: .2rem; color: var(--mute); font-size: .65rem; font-weight: 500; }
+.hcat:hover { color: var(--berry); }
+.hcat[aria-pressed="true"] { color: var(--berry); border-color: color-mix(in srgb, var(--berry) 35%, transparent); background: color-mix(in srgb, var(--berry) 10%, transparent); }
+.hcat-body { display: grid; gap: 1.6rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }
+.hcat-body[hidden] { display: none; }
+@media (min-width: 640px) { .hcat-body { grid-template-columns: 1.4fr 1fr; } .hcat-side { padding-left: 1.4rem; border-left: 1px solid var(--line); } }
+.hchips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+.hchips li { padding: .3rem .55rem; border-radius: 4px; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink);
+  font: 600 .72rem/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; }
+.hcommon { list-style: none; margin: 0; padding: 0; display: grid; gap: .7rem; }
+.hcommon a { color: var(--ink); text-decoration: none; }
+.hcommon a:hover .pair, .hcommon a:focus-visible .pair { color: var(--berry); }
+.hcommon .pair { font: 600 .78rem/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; }
+.hcommon .arr { color: var(--mute); }
+.hcommon .what { display: block; margin-top: .15rem; color: var(--mute); font-size: .86rem; }
+
+.htool-groups { display: grid; gap: 1.1rem; }
+.htools { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .45rem; }
+.htools a { display: inline-block; padding: .4rem .75rem; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card);
+  color: var(--ink); font-size: .9rem; font-weight: 550; text-decoration: none; transition: border-color .2s ease, color .2s ease; }
+.htools a:hover, .htools a:focus-visible { border-color: var(--berry); color: var(--berry); }
+.htools .skel { width: 6.5rem; height: 2.1rem; border-radius: var(--r-sm); background: color-mix(in srgb, var(--rose) 18%, transparent); animation: breathe 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .hdrop, .hcat, .htools a { transition: none; } .htools .skel { animation: none; } }

@@ -12,6 +12,7 @@ import { ANON_ME, deleteAccount, deleteJob, fetchHistory, fetchMe, login, logout
 import { renderAccountControl } from './authHeader';
 import { trackDepth, wireBack } from './backLink';
 import { fetchStats } from './stats';
+import type { FormatsResponse } from './types';
 
 const store = createStore();
 const ctl = createController(store, { fetchFormats, uploadJob, watchJob });
@@ -85,6 +86,22 @@ void ctl.load();
 
 let router: ReturnType<typeof createRouter> | undefined;
 
+// Home page: a file chosen or dropped on its upload card opens in the converter, ready to pick a format.
+const openInConverter = (files: FileList) => {
+  pickFiles(files, ctl.chooseFile, say);
+  window.location.hash = '#/convert';
+};
+// The format catalog on home reuses the list the converter loads (no second request).
+const formatsReady = new Promise<FormatsResponse>((resolve, reject) => {
+  const check = (s: ReturnType<typeof store.get>) => {
+    if (s.data) resolve(s.data);
+    else if (s.phase === 'loadFailed') reject(new Error('formats unavailable'));
+  };
+  check(store.get());
+  store.subscribe(check);
+});
+formatsReady.catch(() => undefined);
+
 // ---- Accounts: read the session once; login and logout reload the page so every cached limit refreshes ----
 // (No top-level await: the bundle is a classic IIFE, so the startup is wrapped in an async function.)
 void (async () => {
@@ -97,7 +114,7 @@ void (async () => {
   const mainEl = $('main');
   const app = createAppView({
     doc: document, appView: $('view-app'), convertView: $('view-convert'), mainEl,
-    fetchTools, fetchStats, toolApi: { uploadTool, fetchJob, watchJob }, scrollTop: () => window.scrollTo(0, 0),
+    fetchTools, fetchStats, home: { onFiles: openInConverter, formats: () => formatsReady }, toolApi: { uploadTool, fetchJob, watchJob }, scrollTop: () => window.scrollTo(0, 0),
     auth: {
       me,
       api: { login, signup, logout, deleteAccount, fetchHistory, deleteJob },

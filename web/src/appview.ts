@@ -2,7 +2,7 @@ import { backLink } from './backLink';
 import { renderAccountPage, renderAuthPage, type AuthPageDeps } from './authPages';
 import { h } from './dom';
 import { focusHeading, focusNeedsRestore } from './focus';
-import { renderHome, renderHowPage } from './home';
+import { renderHome, renderHowPage, type HomeDeps } from './home';
 import { rememberReturn } from './returnTo';
 import { hashFor, type Route } from './router';
 import type { ToolsCatalog } from './tools-types';
@@ -23,6 +23,8 @@ export interface AppViewDeps {
   auth: AuthPageDeps;
   /** Site-wide totals for the band under the home tools; leave out to show no band. */
   fetchStats?: () => Promise<SiteStats>;
+  /** The home page's upload card and format catalog. */
+  home?: HomeDeps;
 }
 
 // notfound shares '#/' with home in hashFor; give it its own key so home <-> notfound counts as a navigation.
@@ -54,7 +56,7 @@ export function createAppView(d: AppViewDeps) {
 
   function build(): void {
     if (route.name === 'home') {
-      appView.append(renderHome(catalog, state, retry));
+      appView.append(renderHome(catalog, state, retry, d.home));
       if (d.fetchStats) appView.append(renderStatsBand(loadStats, { animate: !statsSeen }));
     } else if (route.name === 'tool') {
       const id = route.id;
