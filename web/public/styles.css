@@ -776,3 +776,13 @@ a.tcard:active { transform: translateY(0) scale(.98); transition-duration: .12s;
 .danger { margin-top: 2rem; }
 .danger summary { cursor: pointer; font-weight: 600; color: var(--ink-2); min-height: 44px; display: flex; align-items: center; }
 @media (max-width: 560px) { .hist-row { grid-template-columns: 1fr; } .hist-row .btn { grid-row: auto; } }
+
+/* Narrow screens: the logged-in header must never be wider than the viewport. */
+.hd > * { min-width: 0; }
+.hd .logo, #theme { flex-shrink: 0; }
+.acct { min-width: 0; }
+@media (max-width: 480px) {
+  .hd { gap: .5rem; }
+  .acct { margin-right: 0; flex: 0 1 auto; }
+  .acct-btn { max-width: 8.5rem; }
+}
