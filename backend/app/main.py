@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from redis import Redis
 
 from app.limits import limits_for
-from app import auth_api, jobs, pipeline, registry, tools_api
+from app import auth_api, history_api, jobs, pipeline, registry, tools_api
 from app.api_common import BUSY, JobId, CHUNK, check_capacity, content_disposition, public_job, remember, require_job
 from app.config import Settings, get_settings
 from app.session import current_user, require_same_origin
@@ -329,3 +329,4 @@ app = FastAPI(title="Universal Converter API", dependencies=[Depends(require_sam
 app.include_router(router)
 app.include_router(tools_api.router)
 app.include_router(auth_api.router)
+app.include_router(history_api.router)
