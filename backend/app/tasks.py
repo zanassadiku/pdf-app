@@ -5,7 +5,7 @@ import time
 
 from redis import Redis
 
-from app import jobs, pipeline
+from app import jobs, pipeline, stats
 import app.pdftools  # noqa: F401
 from app.pdftools import spec
 from app.config import Settings, get_settings
@@ -51,6 +51,7 @@ def run_conversion(job_id: str, redis_client: Redis | None = None, settings: Set
 
     try:
         _record(r, job_id, settings, status="processing", progress=5, started_at=time.time())
+        size = stats.input_bytes([src])
         with job_budget(settings.job_budget_seconds):
             result = pipeline.convert_file(
                 src, job["src_fmt"], job["dst_fmt"], directory, job["options"], on_progress=on_progress
@@ -58,6 +59,7 @@ def run_conversion(job_id: str, redis_client: Redis | None = None, settings: Set
         _record(
             r, job_id, settings, status="done", progress=100, output=result.path.name, warnings=result.warnings
         )
+        stats.record(settings.stats_db_path, 1, size)
     except ConversionError as exc:
         log.warning("conversion job %s failed: %s", job_id, exc)
         _record(r, job_id, settings, status="failed", error=str(exc))
@@ -96,6 +98,7 @@ def _run_tool_job(r: Redis, job_id: str, job: dict, directory, settings: Setting
         if tool is None:
             raise RuntimeError("unknown tool")
         inputs = sorted_inputs(directory)
+        size = stats.input_bytes(inputs)
         with job_budget(settings.job_budget_seconds):
             result = tool.run(inputs, directory, job["options"], on_progress)
         out = result.path
@@ -113,6 +116,7 @@ def _run_tool_job(r: Redis, job_id: str, job: dict, directory, settings: Setting
                 r, job_id, settings=settings, status="done", progress=100, output=out.name,
                 warnings=result.warnings, meta=meta, dst_fmt=ext, options={},
             )
+            stats.record(settings.stats_db_path, len(inputs), size)
         except Exception:
             log.exception("could not record done for tool job %s", job_id)
             _record(r, job_id, settings, status="failed", error=GENERIC_ERROR, options={})

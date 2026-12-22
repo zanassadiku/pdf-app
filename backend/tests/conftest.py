@@ -14,6 +14,7 @@ def settings(tmp_path):
         max_upload_mb=1,
         rate_limit_per_minute=1000,
         accounts_db_path=tmp_path / "accounts" / "accounts.db",
+        stats_db_path=tmp_path / "stats.db",
     )
 
 

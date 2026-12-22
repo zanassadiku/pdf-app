@@ -10,6 +10,7 @@ import { createToolController } from './toolController';
 import type { ToolApi } from './toolController';
 import { createToolStore } from './toolState';
 import { createToolView } from './toolView';
+import { renderStatsBand, type SiteStats } from './stats';
 
 export interface AppViewDeps {
   doc: Document;
@@ -20,6 +21,8 @@ export interface AppViewDeps {
   toolApi: ToolApi;
   scrollTop: () => void;
   auth: AuthPageDeps;
+  /** Site-wide totals for the band under the home tools; leave out to show no band. */
+  fetchStats?: () => Promise<SiteStats>;
 }
 
 // notfound shares '#/' with home in hashFor; give it its own key so home <-> notfound counts as a navigation.
@@ -36,10 +39,23 @@ export function createAppView(d: AppViewDeps) {
   let toolPage: { destroy(): void } | null = null; // the mounted tool page, torn down on every re-render
 
   const homeLink = () => backLink();
+  // One request per 30 s at most: the home page re-renders when the tool list arrives.
+  let statsAt = 0;
+  let statsP: Promise<SiteStats> | null = null;
+  let statsSeen = false; // count up only the first time the numbers arrive, not on every re-render
+  const loadStats = () => {
+    if (!statsP || Date.now() - statsAt > 30_000) {
+      statsAt = Date.now();
+      statsP = d.fetchStats!();
+      statsP.then(() => { statsSeen = true; }, () => { statsP = null; });
+    }
+    return statsP;
+  };
 
   function build(): void {
     if (route.name === 'home') {
       appView.append(renderHome(catalog, state, retry));
+      if (d.fetchStats) appView.append(renderStatsBand(loadStats, { animate: !statsSeen }));
     } else if (route.name === 'tool') {
       const id = route.id;
       const tool = catalog?.tools.find(t => t.id === id);

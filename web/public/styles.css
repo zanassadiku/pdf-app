@@ -856,3 +856,10 @@ a.tcard:hover { transform: translateY(-1px); box-shadow: 0 4px 14px -4px var(--s
 .btn::before { display: none; }
 .st-n { width: 2.2rem; height: 2.2rem; font-size: 1rem; font-weight: 700; animation: none; }
 .nav a::after { height: 2px; }
+
+/* ---------- Home: usage totals under the tools ("1,234 files converted — 2.1 GB of data processed") ---------- */
+.statsband { margin: clamp(3rem, 7vw, 5rem) auto 1rem; padding: 2rem 1rem; max-width: 60rem; text-align: center; border-top: 1px solid var(--line); }
+.statsband[hidden] { display: none; }
+.stats-since { margin: 0 0 .7rem; color: var(--mute); font-size: .72rem; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; }
+.stats-line { margin: 0; color: var(--mute); font-size: clamp(1rem, 2.2vw, 1.15rem); line-height: 1.6; }
+.stats-line strong { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }

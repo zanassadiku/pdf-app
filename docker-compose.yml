@@ -42,7 +42,7 @@ services:
       TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-172.30.0.10}
       # Upload spool on a DISK volume: a 200 MB upload must not count against the api's RAM limit.
       TMPDIR: /spool
-    volumes: [data:/data, spool:/spool, accounts:/accounts]
+    volumes: [data:/data, spool:/spool, accounts:/accounts, stats:/stats:ro]
     depends_on:
       redis: { condition: service_healthy }
     mem_limit: 512m
@@ -65,7 +65,7 @@ services:
     build: { context: ./backend, target: runtime }
     command: ["rq", "worker", "conversions", "--url", "redis://redis:6379/0"]
     environment: *converter-env
-    volumes: [data:/data]
+    volumes: [data:/data, stats:/stats]   # stats: site-wide totals for the home page (two numbers, nothing per file)
     depends_on:
       redis: { condition: service_healthy }
     healthcheck:
@@ -163,4 +163,5 @@ volumes:
   data:
   spool:
   accounts:
+  stats:
   webupload:

@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     redis_timeout_seconds: float = 5.0
     min_free_disk_mb: int = 1024
     max_queue_length: int = 200
+    stats_db_path: Path = Path("/stats/stats.db")  # site-wide totals for the home page
 
     # --- optional accounts ---
     accounts_db_path: Path = Path("/accounts/accounts.db")

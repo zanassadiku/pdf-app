@@ -6,14 +6,14 @@ import shutil
 import time
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, Response, UploadFile
 from fastapi import Path as PathParam
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 from redis import Redis
 
 from app.limits import limits_for
-from app import auth_api, history_api, jobs, pipeline, registry, tools_api
+from app import auth_api, history_api, jobs, pipeline, registry, stats, tools_api
 from app.api_common import BUSY, JobId, CHUNK, check_capacity, content_disposition, public_job, remember, require_job
 from app.config import Settings, get_settings
 from app.session import current_user, require_same_origin
@@ -146,6 +146,13 @@ def parse_options(raw: str) -> dict:
 @router.get("/health")
 def health() -> dict:
     return {"status": "ok"}
+
+
+@router.get("/stats")
+def site_stats(response: Response, settings: Settings = Depends(get_settings)) -> dict:
+    """Files converted and bytes processed since the first job (only the two totals, nothing per file)."""
+    response.headers["Cache-Control"] = "public, max-age=30"
+    return stats.read(settings.stats_db_path)
 
 
 @router.get("/formats")
