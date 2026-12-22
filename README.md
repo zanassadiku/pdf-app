@@ -128,7 +128,38 @@ Everything below has to be done by the owner on a real phone. The emulator run (
 - [ ] Stop the tunnel (`docker compose stop tunnel`) and reopen the app: error screen with Retry and Change address. Restart the tunnel, enter the new address.
 - [ ] Airplane mode: opening the app shows the error screen.
 - [ ] With the tunnel running, convert a few files from the phone, then run `docker compose logs api` and confirm the logged client IP is the phone's real IP, not a 172.x address.
+- [ ] Accounts: tap Log in, sign up with a throwaway email, and confirm the header shows the address and the home page loads. Convert a file, open Account and see it listed. Log out and confirm the header shows Log in again. Close and reopen the app: a logged-in session is still there. After a new tunnel address, log in again.
 - [ ] Negative download filter (not yet tested): a link outside `/api/jobs/` or on another origin must not start a download.
+
+## Accounts (optional)
+
+Nobody has to log in. Anonymous use is unchanged. People who sign up with an email and password (the **Log in** button in the header, or `#/signup`) get:
+
+| | Anonymous | Logged in |
+|---|---|---|
+| Max upload | 200 MB | 400 MB |
+| Jobs per minute | 30 (per IP) | 60 (per account) |
+| Files kept | 1 hour | 24 hours |
+| History | none | `#/account` lists your conversions with Download and Delete |
+
+Per-format converter caps still apply: the 400 MB cap raises the upload ceiling, not a format's own limit (for example documents are still capped at 100 MB).
+
+**Storage.** Accounts, sessions and history live in a SQLite file on the new `accounts` Docker volume. That volume holds the only copy, so back it up:
+
+```bash
+docker run --rm -v pdf-app_accounts:/a -v "$PWD":/b alpine tar czf /b/accounts-backup.tgz -C /a .
+```
+
+**Settings** (environment variables read by api/worker/cleanup): `CONVERTER_USER_MAX_UPLOAD_MB` (400), `CONVERTER_USER_RATE_LIMIT_PER_MINUTE` (60), `CONVERTER_USER_JOB_TTL_SECONDS` (86400), `CONVERTER_COOKIE_SECURE` (`auto`, `true` or `false`; auto sets `Secure` only for https requests), `CONVERTER_SESSION_DAYS` (30).
+
+**Honest limits.**
+
+- There is no password reset and no email check. Anyone can sign up with someone else's address.
+- Signup reveals whether an email is already registered (login does not).
+- Disk use grows: bigger uploads and 24-hour retention. `CONVERTER_MIN_FREE_DISK_MB` still protects the host.
+- A login belongs to one address. A new tunnel URL means logging in again.
+- Job links still work for anyone who has them, for as long as the files are kept.
+- One SQLite writer: fine for one `api` process, revisit before running several.
 
 ## Hardening in the Compose stack
 

@@ -27,7 +27,7 @@ export function renderHome(
   root.append(
     h('section', { class: 'hero' },
       h('h1', { class: 'headline' }, 'Every PDF tool, ', h('em', {}, 'beautifully'), ' simple.'),
-      h('p', { class: 'sub' }, 'Merge, split, compress, convert and more. Free, no account, and gone from the server within the hour.'),
+      h('p', { class: 'sub' }, 'Merge, split, compress, convert and more. Free, no account needed, and gone from the server within the hour (24 hours if you log in).'),
       flow()),
     section('Convert', [card({ name: 'convert' }, 'Convert', 'Turn any file into another format.', 0)]),
   );

@@ -310,7 +310,7 @@ export function createToolView(root: HTMLElement, ctl: ToolController, store: To
           h('div', { class: 'actions' },
             h('a', { class: 'btn dl', href: s.downloadUrl ?? '#', download: true }, `Download ${out(s)}`),
             h('button', { class: 'btn ghost', type: 'button', onclick: () => ctl.reset() }, 'Start again')),
-          h('p', { class: 'note' }, 'Deleted from the server in one hour.'))];
+          h('p', { class: 'note' }, 'Deleted from the server in one hour (24 hours if you are logged in).'))];
       }
       case 'failed':
         return [h('div', { class: 'tfailed' },
