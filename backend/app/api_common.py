@@ -1,6 +1,7 @@
 import logging
 import re
 import shutil
+import time
 from urllib.parse import quote
 
 from typing import Annotated
@@ -9,7 +10,7 @@ from fastapi import HTTPException
 from fastapi import Path as PathParam
 from redis import Redis
 
-from app import jobs
+from app import accounts, jobs
 from app.config import Settings
 
 JobId = Annotated[str, PathParam(pattern=jobs.JOB_ID_PATTERN)]
@@ -70,3 +71,23 @@ def content_disposition(name: str) -> str:
     if ascii_name != name:
         header += f"; filename*=UTF-8''{quote(name, safe='')}"
     return header
+
+
+def _ext(filename: str) -> str:
+    """Sanitised extension of the last path component ('.csv'), or '' when absent or odd."""
+    name = str(filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+    if "." not in name:
+        return ""
+    ext = name.rsplit(".", 1)[-1]
+    return "." + ext if re.fullmatch(r"[A-Za-z0-9]{1,10}", ext) else ""
+
+
+def remember(settings: Settings, user, job_id: str, filename: str, kind: str, ttl: int) -> None:
+    """History is a convenience: a database problem must never fail a conversion."""
+    now = time.time()
+    try:
+        accounts.add_history(
+            settings.accounts_db_path, user.id, job_id, jobs.safe_stem(filename) + _ext(filename), kind, now, now + ttl
+        )
+    except Exception:  # noqa: BLE001
+        log.warning("could not record job history")

@@ -12,10 +12,11 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 from redis import Redis
 
+from app.limits import limits_for
 from app import auth_api, jobs, pipeline, registry, tools_api
-from app.api_common import BUSY, JobId, CHUNK, check_capacity, content_disposition, public_job, require_job
+from app.api_common import BUSY, JobId, CHUNK, check_capacity, content_disposition, public_job, remember, require_job
 from app.config import Settings, get_settings
-from app.session import require_same_origin
+from app.session import current_user, require_same_origin
 from app.deps import get_enqueue, get_redis, rate_limit
 from app.converters.images import MAX_DPI
 from app.converters import data as data_mod, documents as documents_mod, images as images_mod, media as media_mod
@@ -148,7 +149,8 @@ def health() -> dict:
 
 
 @router.get("/formats")
-def formats(settings: Settings = Depends(get_settings)) -> dict:
+def formats(settings: Settings = Depends(get_settings), user=Depends(current_user)) -> dict:
+    limit = limits_for(user, settings).max_upload_bytes
     targets = {fid: registry.targets_for(fid) for fid in FORMATS if registry.targets_for(fid)}
     return {
         "formats": {f.id: {"category": f.category, "mime": f.mime, "lossy": f.lossy} for f in FORMATS.values()},
@@ -160,7 +162,7 @@ def formats(settings: Settings = Depends(get_settings)) -> dict:
         # Options accepted per option name, with the target (and, where relevant, source) formats they apply to.
         "options": OPTION_SPECS,
         # Largest accepted upload (whole MB) per source format, so the UI can refuse before uploading.
-        "max_mb": {fid: _size_cap(fid, settings) // (1024 * 1024) for fid in FORMATS},
+        "max_mb": {fid: _size_cap(fid, settings, limit) // (1024 * 1024) for fid in FORMATS},
     }
 
 
@@ -172,7 +174,7 @@ def preview(source: str, target: str) -> dict:
     return {"source_format": source, "target_format": target, "warnings": pipeline.preview_warnings(source, target)}
 
 
-def _size_cap(src_fmt: str, settings: Settings) -> int:
+def _size_cap(src_fmt: str, settings: Settings, limit_bytes: int | None = None) -> int:
     """Largest input accepted for this format: the converters' own cap, never above the upload limit."""
     category = FORMATS[src_fmt].category
     cap = {
@@ -182,7 +184,7 @@ def _size_cap(src_fmt: str, settings: Settings) -> int:
         "video": media_mod.MAX_MEDIA_BYTES,
         "data": data_mod.MAX_INPUT_BYTES,
     }[category]
-    return min(cap, settings.max_upload_bytes)
+    return min(cap, settings.max_upload_bytes if limit_bytes is None else limit_bytes)
 
 
 @router.post("/jobs", status_code=202, dependencies=[Depends(rate_limit)])
@@ -193,23 +195,27 @@ def create_job(
     settings: Settings = Depends(get_settings),
     r: Redis = Depends(get_redis),
     enqueue=Depends(get_enqueue),
+    user=Depends(current_user),
 ) -> dict:
     target = ALIASES.get(target.lower(), target.lower())
     if target not in FORMATS:
         raise HTTPException(status_code=400, detail="Unknown target format.")
     opts = parse_options(options)
     _check_capacity(r, settings)
+    limits = limits_for(user, settings)
 
     job_id, directory = jobs.allocate(settings)
+    if user is not None:
+        jobs.mark_keep_until(directory, time.time() + limits.ttl_seconds)
     staging = directory / "upload.tmp"
     try:
         size = 0
         with staging.open("wb") as out:
             while chunk := file.file.read(CHUNK):
                 size += len(chunk)
-                if size > settings.max_upload_bytes:
+                if size > limits.max_upload_bytes:
                     raise HTTPException(
-                        status_code=413, detail=f"File is larger than the {settings.max_upload_mb} MB limit."
+                        status_code=413, detail=f"File is larger than the {limits.max_upload_mb} MB limit."
                     )
                 out.write(chunk)
         try:
@@ -222,7 +228,7 @@ def create_job(
             raise HTTPException(
                 status_code=400, detail=f"We can't convert {src_fmt.upper()} to {target.upper()}."
             )
-        cap = _size_cap(src_fmt, settings)
+        cap = _size_cap(src_fmt, settings, limits.max_upload_bytes)
         if size > cap:
             raise HTTPException(
                 status_code=413, detail=f"{src_fmt.upper()} files can be at most {cap // (1024 * 1024)} MB."
@@ -232,7 +238,7 @@ def create_job(
         try:
             jobs.create_job(
                 r, settings, job_id, filename=file.filename or "", src_fmt=src_fmt, dst_fmt=target,
-                options=opts, warnings=warnings,
+                options=opts, warnings=warnings, ttl_seconds=limits.ttl_seconds,
             )
         except ValueError:
             raise HTTPException(status_code=400, detail="Those options are too large.") from None
@@ -245,6 +251,8 @@ def create_job(
             except Exception:
                 log.exception("could not remove job record %s", job_id)
             raise HTTPException(status_code=503, detail="Conversion service is busy. Please try again.") from None
+        if user is not None:
+            remember(settings, user, job_id, file.filename or "", f"{src_fmt.upper()} to {target.upper()}", limits.ttl_seconds)
     except BaseException:
         shutil.rmtree(directory, ignore_errors=True)
         raise

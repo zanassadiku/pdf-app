@@ -2,6 +2,7 @@ import json
 import logging
 import re
 import shutil
+import time
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
@@ -10,7 +11,9 @@ from fastapi.responses import FileResponse
 from redis import Redis
 
 from app import jobs
-from app.api_common import CHUNK, JobId, check_capacity, require_job
+from app.api_common import CHUNK, JobId, check_capacity, remember, require_job
+from app.limits import limits_for
+from app.session import current_user
 from app.config import Settings, get_settings
 from app.deps import get_enqueue, get_redis, rate_limit
 from app.formats import ArchiveRejected, detect_format
@@ -44,11 +47,11 @@ def _parse_options(tool: spec.ToolSpec, raw: str) -> dict:
 
 
 @router.get("/tools")
-def list_tools(settings: Settings = Depends(get_settings)) -> dict:
+def list_tools(settings: Settings = Depends(get_settings), user=Depends(current_user)) -> dict:
     return {
         "groups": [{"id": gid, "title": title} for gid, title in spec.GROUPS],
         "tools": [t.public() for t in spec.TOOLS.values() if not t.hidden],
-        "max_mb": settings.max_upload_mb,
+        "max_mb": limits_for(user, settings).max_upload_mb,
     }
 
 
@@ -60,6 +63,7 @@ def run_tool(
     settings: Settings = Depends(get_settings),
     r: Redis = Depends(get_redis),
     enqueue=Depends(get_enqueue),
+    user=Depends(current_user),
 ) -> dict:
     tool = spec.get(tool_id)
     if tool is None:
@@ -71,8 +75,11 @@ def run_tool(
             status_code=400, detail=f"This tool needs between {tool.min_files} and {tool.max_files} files."
         )
     check_capacity(r, settings)
+    limits = limits_for(user, settings)
 
     job_id, directory = jobs.allocate(settings)
+    if user is not None:
+        jobs.mark_keep_until(directory, time.time() + limits.ttl_seconds)
     try:
         staging = directory / "upload.tmp"
         total = 0
@@ -81,9 +88,9 @@ def run_tool(
             with staging.open("wb") as out:
                 while chunk := upload.file.read(CHUNK):
                     total += len(chunk)
-                    if total > settings.max_upload_bytes:
+                    if total > limits.max_upload_bytes:
                         raise HTTPException(
-                            status_code=413, detail=f"Files are larger than the {settings.max_upload_mb} MB limit."
+                            status_code=413, detail=f"Files are larger than the {limits.max_upload_mb} MB limit."
                         )
                     out.write(chunk)
             try:
@@ -105,6 +112,7 @@ def run_tool(
             jobs.create_job(
                 r, settings, job_id, filename=f"{base}{tool.suffix}.bin", src_fmt=first_fmt, dst_fmt=tool.output,
                 options=opts, warnings=[], tool=tool.id, max_options_bytes=MAX_TOOL_OPTIONS_BYTES,
+                ttl_seconds=limits.ttl_seconds,
             )
         except ValueError:
             raise HTTPException(status_code=400, detail="Those options are too large.") from None
@@ -113,6 +121,9 @@ def run_tool(
         except Exception:
             log.exception("could not enqueue job %s", job_id)
             raise HTTPException(status_code=503, detail="Conversion service is busy. Please try again.") from None
+        if user is not None:
+            name = _display_name(files[0].filename) + (f" +{len(files) - 1} more" if len(files) > 1 else "")
+            remember(settings, user, job_id, name, tool.title, limits.ttl_seconds)
     except BaseException:
         try:
             r.delete(f"job:{job_id}")  # the record may hold a password: remove it on any failure

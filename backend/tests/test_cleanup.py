@@ -127,3 +127,57 @@ def test_run_forever_stops_and_sweeps(settings):
     stop.set()
     t.join(timeout=5)
     assert not t.is_alive() and not old.exists()
+
+
+def _job(data_dir, name, created_age, keep_until=None):
+    import time
+
+    d = data_dir / name
+    d.mkdir(parents=True)
+    created = d / ".created"
+    created.touch()
+    os.utime(created, (time.time() - created_age,) * 2)
+    if keep_until is not None:
+        (d / ".keep_until").write_text(repr(float(keep_until)))
+    return d
+
+
+def test_marker_in_the_future_keeps_an_old_folder(tmp_path):
+    import time
+
+    d = _job(tmp_path, "a" * 32, created_age=7200, keep_until=time.time() + 3600)
+    assert cleanup.purge_expired(tmp_path, 3600, max_keep_seconds=86400) == 0 and d.exists()
+
+
+def test_marker_in_the_past_removes_a_young_folder(tmp_path):
+    import time
+
+    d = _job(tmp_path, "b" * 32, created_age=10, keep_until=time.time() - 5)
+    assert cleanup.purge_expired(tmp_path, 3600, max_keep_seconds=86400) == 1 and not d.exists()
+
+
+def test_marker_far_in_the_future_is_clamped(tmp_path):
+    import time
+
+    d = _job(tmp_path, "c" * 32, created_age=90000, keep_until=time.time() + 10**9)
+    assert cleanup.purge_expired(tmp_path, 3600, max_keep_seconds=86400) == 1 and not d.exists()
+
+
+@pytest.mark.parametrize("content", ["garbage", "", "nan", "inf", "-1e999"])
+def test_garbage_markers_fall_back_to_the_age_rule(tmp_path, content):
+    d = _job(tmp_path, "d" * 32, created_age=7200)
+    (d / ".keep_until").write_text(content)
+    assert cleanup.purge_expired(tmp_path, 3600, max_keep_seconds=86400) == 1 and not d.exists()
+
+
+def test_a_symlinked_marker_is_ignored(tmp_path):
+    import time
+
+    d = _job(tmp_path, "e" * 32, created_age=7200)
+    target = tmp_path / "elsewhere.txt"
+    target.write_text(repr(time.time() + 3600))
+    try:
+        (d / ".keep_until").symlink_to(target)
+    except OSError:
+        pytest.skip("symlinks not available")
+    assert cleanup.purge_expired(tmp_path, 3600, max_keep_seconds=86400) == 1 and not d.exists()

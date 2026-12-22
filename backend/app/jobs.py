@@ -73,6 +73,11 @@ def allocate(settings: Settings) -> tuple[str, Path]:
     return job_id, directory
 
 
+def mark_keep_until(directory: Path, expires_at: float) -> None:
+    """Tell the Redis-less cleanup service when this (logged-in user's) job folder may be removed."""
+    (directory / ".keep_until").write_text(repr(float(expires_at)))
+
+
 def safe_stem(filename: str) -> str:
     name = str(filename).replace("\\", "/").rsplit("/", 1)[-1]
     stem = re.sub(r"[^\w\-. ]", "_", Path(name).stem).strip(" .")
@@ -137,8 +142,10 @@ def create_job(
     warnings: list[str],
     tool: str = "",
     max_options_bytes: int = MAX_OPTIONS_BYTES,
+    ttl_seconds: int | None = None,
 ) -> None:
     _check_id(job_id)
+    ttl = settings.job_ttl_seconds if ttl_seconds is None else ttl_seconds
     for fmt in (src_fmt, dst_fmt):
         if not isinstance(fmt, str) or not _FMT_RE.fullmatch(fmt):
             raise ValueError("invalid format")
@@ -158,10 +165,10 @@ def create_job(
             "meta": "{}",
             "error": "",
             "output": "",
-            "expires_at": repr(time.time() + settings.job_ttl_seconds),
+            "expires_at": repr(time.time() + ttl),
         },
     )
-    pipe.expire(key, settings.job_ttl_seconds)
+    pipe.expire(key, ttl)
     pipe.execute()
 
 

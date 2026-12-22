@@ -8,7 +8,7 @@ from app.deps import rate_limit
 
 
 def _hit(ip, r, settings):
-    rate_limit(SimpleNamespace(client=SimpleNamespace(host=ip)), r, settings)
+    rate_limit(SimpleNamespace(client=SimpleNamespace(host=ip)), r, settings, None)
 
 
 @pytest.fixture

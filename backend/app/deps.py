@@ -7,6 +7,7 @@ from fastapi import Depends, HTTPException, Request
 from redis import Redis
 
 from app.config import Settings, get_settings
+from app.session import current_user
 
 
 @lru_cache
@@ -58,14 +59,19 @@ def rate_limit(
     request: Request,
     r: Redis = Depends(get_redis),
     settings: Settings = Depends(get_settings),
+    user=Depends(current_user),
 ) -> None:
-    # NOTE: keys on the TCP peer address. Behind nginx/a proxy every client shares the proxy's IP,
+    # NOTE: anonymous callers key on the TCP peer address. Behind nginx/a proxy every client shares the proxy's IP,
     # so X-Forwarded-For must be trusted (from the proxy only) before this is effective in production.
-    ip = _rate_key_for(request.client.host) if request.client else "unknown"
-    key = f"rate:{ip}:{int(time.time() // 60)}"
+    if user is not None:
+        who, limit = f"user:{user.id}", settings.user_rate_limit_per_minute
+    else:
+        who = _rate_key_for(request.client.host) if request.client else "unknown"
+        limit = settings.rate_limit_per_minute
+    key = f"rate:{who}:{int(time.time() // 60)}"
     pipe = r.pipeline(transaction=True)
     pipe.incr(key)
     pipe.expire(key, 70)
     count = pipe.execute()[0]
-    if count > settings.rate_limit_per_minute:
+    if count > limit:
         raise HTTPException(status_code=429, detail="Too many conversions. Please wait a minute and try again.")
