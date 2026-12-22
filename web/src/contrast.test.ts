@@ -11,8 +11,8 @@ const ratio = (a: string, b: string) => {
   return (hi! + 0.05) / (lo! + 0.05);
 };
 
-const light = { paper: '#FBF4F1', ink: '#3B1B2B', ink2: '#5A2E43', berry: '#8E2F5C', berry2: '#B4485F', mute: '#7A5A68', onBerry: '#FFFFFF', card: '#FFFFFF' };
-const dark = { paper: '#2A141F', ink: '#F3E4E4', ink2: '#E2C9CF', berry: '#E39BB8', berry2: '#F2B8A0', mute: '#BFA0AD', onBerry: '#2A141F', card: '#3B1E2C' };
+const light = { paper: '#F8FAFC', ink: '#0F172A', ink2: '#334155', berry: '#2563EB', berry2: '#1D4ED8', mute: '#475569', onBerry: '#FFFFFF', card: '#FFFFFF' };
+const dark = { paper: '#0B0F14', ink: '#E6EDF3', ink2: '#C9D1D9', berry: '#58A6FF', berry2: '#79B8FF', mute: '#8B949E', onBerry: '#0B0F14', card: '#161B22' };
 
 describe.each([['light', light], ['dark', dark]] as const)('%s theme contrast (WCAG AA, 4.5:1)', (_name, t) => {
   it.each([
