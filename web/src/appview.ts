@@ -1,7 +1,7 @@
 import { renderAccountPage, renderAuthPage, type AuthPageDeps } from './authPages';
 import { h } from './dom';
 import { focusHeading, focusNeedsRestore } from './focus';
-import { renderHome } from './home';
+import { renderHome, renderHowPage } from './home';
 import { rememberReturn } from './returnTo';
 import { hashFor, type Route } from './router';
 import type { ToolsCatalog } from './tools-types';
@@ -60,6 +60,9 @@ export function createAppView(d: AppViewDeps) {
       if (!d.auth.me.user) { rememberReturn('#/account'); doc.defaultView!.location.hash = '#/login'; return; }
       appView.append(renderAccountPage(d.auth));
       doc.title = 'My account · Convertly';
+    } else if (route.name === 'how') {
+      appView.append(renderHowPage(!!d.auth.me.user));
+      doc.title = 'How it works · Convertly';
     } else if (route.name === 'notfound') {
       appView.append(h('section', { class: 'tpage' }, h('h1', { class: 'headline' }, 'Page not found'), h('p', { class: 'sub' }, "That page doesn't exist."), homeLink()));
     }

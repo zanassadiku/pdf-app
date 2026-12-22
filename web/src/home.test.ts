@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { renderHome } from './home';
+import { renderHome, renderHowPage } from './home';
+import { hashFor, parseHash } from './router';
 import type { ToolsCatalog } from './tools-types';
 
 const tool = (id: string, group: string, title = id) => ({ id, group, title, blurb: `${id} blurb`, accepts: ['pdf'], min_files: 1, max_files: 1, ordered: false, note: '', options: [] });
@@ -74,5 +75,23 @@ describe('about section', () => {
     const inside = about(renderHome(catalog, 'ready', go, true));
     expect(inside.querySelector('a[href="#/signup"]')).toBeNull();
     expect(inside.querySelector('a[href="#/account"]')!.textContent).toBe('Open my account');
+  });
+});
+
+describe('How it works page', () => {
+  it('has its own route', () => {
+    expect(parseHash('#/how')).toEqual({ name: 'how' });
+    expect(hashFor({ name: 'how' })).toBe('#/how');
+  });
+  it('has one h1, the explainer, and a link back to the tools', () => {
+    const el = renderHowPage(false);
+    expect(el.querySelectorAll('h1')).toHaveLength(1);
+    expect(el.querySelector('h1')!.textContent).toBe('How Convertly works');
+    expect(el.querySelector('section.about ol.steps')).not.toBeNull();
+    expect(el.querySelector('a[href="#/signup"]')).not.toBeNull();
+    expect(el.querySelector('.how-back a')!.getAttribute('href')).toBe('#/');
+  });
+  it('hides Create account when logged in', () => {
+    expect(renderHowPage(true).querySelector('a[href="#/signup"]')).toBeNull();
   });
 });

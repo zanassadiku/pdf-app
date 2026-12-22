@@ -26,6 +26,11 @@ export const MENUS: Record<string, Fn[]> = {
     { href: '#/t/pdf-to-images', title: 'PDF to images', blurb: 'Every page as a picture' },
     { href: '#/t/watermark', title: 'Watermark', blurb: 'Stamp text on every page' },
   ],
+  '#/how': [
+    { href: '#/how', title: 'How it works', blurb: 'Three steps, no install' },
+    { href: '#/convert', title: 'Start converting', blurb: 'Drop a file and pick a format' },
+    { href: '#/signup', title: 'Free account', blurb: 'History and files kept 24 hours' },
+  ],
 };
 
 /** Top bar behaviour: glassy "scrolled" state and the active nav link. Pure class toggles, so it is CSP-safe. */

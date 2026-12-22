@@ -126,7 +126,7 @@ main { flex: 1; padding-block: 1.5rem 2.5rem; }
 .hd .logo:hover { transform: translateY(-1px) scale(1.03); }
 .nav { display: flex; gap: .2rem; margin-inline: auto; }
 .nav a {
-  position: relative; padding: .55rem .95rem; border-radius: 999px; text-decoration: none; color: var(--ink-2);
+  position: relative; padding: .55rem .95rem; border-radius: 999px; text-decoration: none; color: var(--ink-2); white-space: nowrap;
   font-size: .78rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; transition: color .25s ease, transform .35s var(--spring);
 }
 .nav a::after {
@@ -162,7 +162,9 @@ main { flex: 1; padding-block: 1.5rem 2.5rem; }
 .nav-drop a::after { display: none; }
 .nav-drop a:hover, .nav-drop a:focus-visible { background: color-mix(in srgb, var(--berry) 12%, transparent); transform: none; }
 @media (prefers-reduced-motion: reduce) { .nav-pill { transition: opacity .01s; } .nav-drop, .nav.hovering .nav-drop { transition: none; transform: translate(var(--pill-x, 0), 0); } }
-@media (max-width: 760px) { .nav { display: none; } .hd { justify-content: space-between; } }
+@media (max-width: 1240px) { .nav a { padding-inline: .6rem; letter-spacing: .05em; } }
+/* Below 900px the six links no longer fit beside Log in + theme (measured: 880px); the footer and home list them all. */
+@media (max-width: 900px) { .nav { display: none; } .hd { justify-content: space-between; } }
 @media (prefers-reduced-motion: reduce) { .hd, .hd .logo, .nav a, .nav a::after { transition: none; } }
 
 /* ---------- Glass surfaces ---------- */
@@ -408,11 +410,11 @@ button.fmt[aria-pressed="true"] {
 .foot-brand p { margin: .8rem 0 0; max-width: 18rem; }
 .foot-col { display: grid; gap: .45rem; align-content: start; }
 .foot-col h2 { margin: 0 0 .3rem; font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--berry); }
-.foot-col a { width: fit-content; color: var(--ink-2); text-decoration: none; background: linear-gradient(var(--berry), var(--berry)) 0 100% / 0 1px no-repeat; transition: color .25s ease, background-size .35s var(--ease); }
-.foot-col a:hover, .foot-col a:focus-visible { color: var(--berry); background-size: 100% 1px; }
+.foot-col a, .foot-brand p a { width: fit-content; color: var(--ink-2); text-decoration: none; background: linear-gradient(var(--berry), var(--berry)) 0 100% / 0 1px no-repeat; transition: color .25s ease, background-size .35s var(--ease); }
+.foot-col a:hover, .foot-col a:focus-visible, .foot-brand p a:hover, .foot-brand p a:focus-visible { color: var(--berry); background-size: 100% 1px; }
 .foot-base { margin: 2rem 0 0; padding-top: 1.1rem; border-top: 1px solid var(--rim); text-align: center; font-size: .78rem; text-wrap: balance; }
 @media (max-width: 760px) { .foot-grid { grid-template-columns: 1fr 1fr; } .foot-brand { grid-column: 1 / -1; } }
-@media (prefers-reduced-motion: reduce) { .foot-col a { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .foot-col a, .foot-brand p a { transition: none; } }
 
 /* ---------- Theme switch: circular reveal from the toggle (View Transitions) ---------- */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
@@ -505,6 +507,7 @@ a.tcard:active { transform: translateY(0) scale(.98); transition-duration: .12s;
   }
 }
 .acard { min-height: 0; }
+.how-back { margin: 2.4rem 0 0; text-align: center; }
 .why { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 .perks { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1.4rem; }
 .perks .tb { flex: 1 1 22rem; font-size: 1rem; }
@@ -811,8 +814,8 @@ a.tcard:active { transform: translateY(0) scale(.98); transition-duration: .12s;
 .hd > * { min-width: 0; }
 .hd .logo, #theme { flex-shrink: 0; }
 .acct { min-width: 0; }
-/* Logged in, the header has one more control: below 960px the tool links would overlap it, so drop them (home lists every tool). */
-@media (max-width: 960px) { .hd:has(.acct-btn) .nav { display: none; } .hd:has(.acct-btn) .acct { margin-left: auto; } }
+/* Logged in, the email pill is wider than Log in: below 1060px the links would overlap it (measured: 1010px), so drop them (home lists every tool). */
+@media (max-width: 1060px) { .hd:has(.acct-btn) .nav { display: none; } .hd:has(.acct-btn) .acct { margin-left: auto; } }
 @media (max-width: 480px) {
   .hd { gap: .5rem; }
   .acct { margin-right: 0; flex: 0 1 auto; }

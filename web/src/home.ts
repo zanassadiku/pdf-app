@@ -33,6 +33,16 @@ const WHY: [string, string][] = [
 const block = (id: string, title: string, ...body: HTMLElement[]) =>
   h('section', { class: 'about-block', 'aria-labelledby': id }, h('h2', { class: 'lede', id }, title), ...body);
 
+/** The "How it works" page: a heading, a short intro, the explainer, and a way back to the tools. */
+export function renderHowPage(loggedIn: boolean): HTMLElement {
+  return h('div', { class: 'home how' },
+    h('section', { class: 'hero' },
+      h('h1', { class: 'headline' }, 'How ', h('em', {}, 'Convertly'), ' works'),
+      h('p', { class: 'sub' }, 'A free, private toolbox for PDFs and every other file. Here is what it does and how to use it.')),
+    about(loggedIn),
+    h('p', { class: 'how-back' }, h('a', { class: 'btn ghost', href: hashFor({ name: 'home' }) }, 'See all tools')));
+}
+
 /** "How it works / Why Convertly / Free account" explainer under the tools. */
 function about(loggedIn: boolean): HTMLElement {
   const steps = h('ol', { class: 'steps' }, ...STEPS.map(([t, b], i) => {
