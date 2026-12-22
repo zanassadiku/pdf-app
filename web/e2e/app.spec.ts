@@ -36,7 +36,7 @@ test('keyboard navigation keeps focus in the page, not on body', async ({ page }
   await link.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Merge PDF' })).toBeFocused();
-  await page.getByRole('link', { name: 'Back to all tools' }).focus();
+  await page.getByRole('link', { name: 'Back', exact: true }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: /Every PDF tool/ })).toBeFocused();
   await page.getByRole('link', { name: /^Convert Turn any file/ }).focus();

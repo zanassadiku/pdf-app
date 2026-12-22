@@ -1,3 +1,4 @@
+import { backLink } from './backLink';
 import { renderAccountPage, renderAuthPage, type AuthPageDeps } from './authPages';
 import { h } from './dom';
 import { focusHeading, focusNeedsRestore } from './focus';
@@ -34,7 +35,7 @@ export function createAppView(d: AppViewDeps) {
   let routed = false;
   let toolPage: { destroy(): void } | null = null; // the mounted tool page, torn down on every re-render
 
-  const homeLink = () => h('a', { class: 'back', href: '#/' }, 'Back to all tools');
+  const homeLink = () => backLink();
 
   function build(): void {
     if (route.name === 'home') {
@@ -64,7 +65,7 @@ export function createAppView(d: AppViewDeps) {
       appView.append(renderHowPage(!!d.auth.me.user));
       doc.title = 'How it works · Convertly';
     } else if (route.name === 'notfound') {
-      appView.append(h('section', { class: 'tpage' }, h('h1', { class: 'headline' }, 'Page not found'), h('p', { class: 'sub' }, "That page doesn't exist."), homeLink()));
+      appView.append(h('section', { class: 'tpage' }, homeLink(), h('h1', { class: 'headline' }, 'Page not found'), h('p', { class: 'sub' }, "That page doesn't exist.")));
     }
   }
 

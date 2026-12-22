@@ -10,6 +10,7 @@ import { fetchTools, uploadTool } from './toolsApi';
 import { initHeader } from './header';
 import { ANON_ME, deleteAccount, deleteJob, fetchHistory, fetchMe, login, logout, signup } from './auth';
 import { renderAccountControl } from './authHeader';
+import { trackDepth, wireBack } from './backLink';
 
 const store = createStore();
 const ctl = createController(store, { fetchFormats, uploadJob, watchJob });
@@ -102,6 +103,8 @@ void (async () => {
       finish: (hash: string) => { window.location.hash = hash; window.location.reload(); },
     },
   });
+  trackDepth(window);
+  wireBack($('convert-back'));
   router = createRouter(window, app.onRoute);
   initHeader(window);
   // "Skip to content" must not touch the hash (it is the router's state).

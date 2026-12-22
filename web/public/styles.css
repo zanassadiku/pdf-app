@@ -526,8 +526,18 @@ a.tcard:active { transform: translateY(0) scale(.98); transition-duration: .12s;
   .about .step, .about .acard { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% cover 25%; animation-delay: 0s; }
 }
 .tpage { padding-top: 1rem; }
-.tpage .back { display: inline-flex; align-items: center; min-height: 44px; color: var(--berry); text-decoration: none; font-weight: 600; }
-.tpage .back:hover { text-decoration: underline; }
+/* "← Back" on every page but home: a small outlined button at the top left of the page. */
+.back {
+  display: inline-flex; align-items: center; gap: .45rem; min-height: 40px; margin-top: 1rem; padding: 0 .95rem .05rem .8rem;
+  border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); color: var(--ink-2);
+  font-size: .9rem; font-weight: 600; text-decoration: none;
+  transition: border-color .2s ease, color .2s ease, background-color .2s ease;
+}
+.back::before { content: "←"; font-size: 1.05em; line-height: 1; transition: transform .2s ease; }
+.back:hover, .back:focus-visible { border-color: var(--berry); color: var(--berry); }
+.back:hover::before { transform: translateX(-3px); }
+.tpage .back { margin-top: 0; }
+@media (prefers-reduced-motion: reduce) { .back, .back::before { transition: none; } .back:hover::before { transform: none; } }
 
 /* ---------- Tool page: header, drop zone, workbench (files + options + run), progress and result ---------- */
 .tool .thead { text-align: center; padding: clamp(.4rem, 2.5vw, 1.2rem) 0 clamp(1.2rem, 3vw, 1.8rem); }

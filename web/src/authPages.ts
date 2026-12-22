@@ -1,3 +1,4 @@
+import { backLink } from './backLink';
 import { ApiError } from './api';
 import type { HistoryJob, Me } from './auth';
 import { h } from './dom';
@@ -60,7 +61,7 @@ export function renderAuthPage(mode: 'login' | 'signup', d: AuthPageDeps): HTMLE
     );
   });
   return h('section', { class: 'tpage authpage' },
-    h('a', { class: 'back', href: '#/' }, 'Back to all tools'),
+    backLink(),
     h('h1', { class: 'headline' }, signup ? 'Create your account' : 'Log in'),
     h('p', { class: 'sub' }, signup ? 'Optional. Get a history, bigger files and 24-hour downloads.' : 'Welcome back.'),
     h('div', { class: 'panel authcard' }, form,
@@ -109,7 +110,7 @@ export function renderAccountPage(d: AuthPageDeps): HTMLElement {
   });
 
   return h('section', { class: 'tpage authpage' },
-    h('a', { class: 'back', href: '#/' }, 'Back to all tools'),
+    backLink(),
     h('h1', { class: 'headline' }, 'My account'),
     h('p', { class: 'sub' }, me.user?.email ?? ''),
     h('div', { class: 'panel authcard' },

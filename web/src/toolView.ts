@@ -1,3 +1,4 @@
+import { backLink } from './backLink';
 import { h } from './dom';
 import { renderFileList } from './fileList';
 import { formatBytes } from './formats';
@@ -96,7 +97,7 @@ export function createToolView(root: HTMLElement, ctl: ToolController, store: To
   const panel = h('section', { class: 'panel tpanel', hidden: true });
   const status = h('div', { class: 'sr tstatus', role: 'status', 'aria-live': 'polite' });
   const page = h('section', { class: 'tpage tool' },
-    h('a', { class: 'back', href: '#/' }, 'Back to all tools'),
+    backLink(),
     h('header', { class: 'thead' },
       h('h1', { class: 'headline' }, tool.title),
       h('p', { class: 'sub' }, tool.blurb),

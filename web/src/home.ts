@@ -1,3 +1,4 @@
+import { backLink } from './backLink';
 import { h } from './dom';
 import { hashFor, type Route } from './router';
 import type { ToolsCatalog } from './tools-types';
@@ -41,7 +42,7 @@ const block = (id: string, title: string, ...body: HTMLElement[]) =>
 
 /** The "How it works" page: a heading, a short intro, the explainer, and a way back to the tools. */
 export function renderHowPage(loggedIn: boolean): HTMLElement {
-  return h('div', { class: 'home how' },
+  return h('div', { class: 'home how' }, backLink(),
     h('section', { class: 'hero' },
       h('h1', { class: 'headline' }, 'How ', h('em', {}, 'Convertly'), ' works'),
       h('p', { class: 'sub' }, 'A free, private toolbox for PDFs and every other file. Here is what it does and how to use it.')),
