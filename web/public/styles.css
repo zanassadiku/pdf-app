@@ -822,15 +822,40 @@ main { position: relative; }
 .authpage .note { margin: 0; font-size: .85rem; color: var(--ink-2); }
 .authpage .switch { margin: 0; font-size: .9rem; }
 .subhead { margin: 2rem 0 .6rem; font-family: var(--display); font-size: 1.3rem; }
-.hist { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
-.hist-row { display: grid; grid-template-columns: 1fr auto auto; gap: .3rem .9rem; align-items: center; padding: .8rem 1rem; border-radius: 1rem; border: 1px solid var(--rim); background: color-mix(in srgb, var(--card) 70%, transparent); }
-.hist-name { font-weight: 650; overflow-wrap: anywhere; }
-.hist-kind, .hist-when, .hist-status { font-size: .8rem; color: var(--ink-2); }
-.hist-status.s-done { color: var(--berry); font-weight: 650; }
-.hist-row .btn { grid-row: span 2; }
+/* My account: the file history comes first, as a list of rows; profile and plan sit side by side below it. */
+.authpage.acctpage { max-width: 54rem; }
+.acctpage > .headline, .acctpage > .sub { max-width: none; margin-inline: 0; text-align: left; }
+.hist-box { margin-top: 1.6rem; }
+.hist-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.hist-head .subhead { margin: 0; }
+.hist-count { color: var(--mute); font-size: .88rem; }
+.hist-box > .note { margin: .4rem 0 1rem; color: var(--ink-2); font-size: .88rem; }
+.hist { list-style: none; margin: 0; padding: 0; display: grid; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); overflow: hidden; }
+.hist:empty { display: none; }
+.hist-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: .9rem; align-items: center; padding: .85rem 1rem; }
+.hist-row + .hist-row { border-top: 1px solid var(--line); }
+.hist-ext {
+  display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: .6rem;
+  background: color-mix(in srgb, var(--berry) 12%, transparent); color: var(--berry); font-size: .66rem; font-weight: 700; letter-spacing: .04em;
+}
+.hist-main { display: grid; gap: .15rem; min-width: 0; }
+.hist-name { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hist-meta { color: var(--mute); font-size: .82rem; }
+.hist-status { padding: .2rem .6rem; border-radius: 999px; font-size: .75rem; font-weight: 650; color: var(--ink-2); background: color-mix(in srgb, var(--ink-2) 12%, transparent); white-space: nowrap; }
+.hist-status.s-done { color: var(--berry); background: color-mix(in srgb, var(--berry) 14%, transparent); }
+.hist-status.s-failed { color: var(--ink); }
+.hist-row.s-expired .hist-name, .hist-row.s-expired .hist-ext { opacity: .6; }
+.hist-acts { display: flex; gap: .5rem; }
+.hist-empty { display: grid; justify-items: start; gap: .8rem; padding: 1.4rem; border: 1px dashed var(--line); border-radius: var(--r-md); color: var(--ink-2); }
+.hist-empty[hidden] { display: none; }
+.hist-empty p { margin: 0; }
+.acct-grid { display: grid; gap: 1rem; margin-top: 2rem; }
+.acct-grid .panel { margin-top: 0; }
+.acct-grid .subhead { margin: 0 0 .8rem; font-size: 1.1rem; }
+@media (min-width: 760px) { .acct-grid { grid-template-columns: 1fr 1fr; } }
 .danger { margin-top: 2rem; }
 .danger summary { cursor: pointer; font-weight: 600; color: var(--ink-2); min-height: 44px; display: flex; align-items: center; }
-@media (max-width: 560px) { .hist-row { grid-template-columns: 1fr; } .hist-row .btn { grid-row: auto; } }
+@media (max-width: 600px) { .hist-row { grid-template-columns: auto minmax(0, 1fr) auto; } .hist-acts { grid-column: 2 / -1; } }
 
 /* Narrow screens: the logged-in header must never be wider than the viewport. */
 .hd > * { min-width: 0; }

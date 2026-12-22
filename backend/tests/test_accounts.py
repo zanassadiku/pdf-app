@@ -98,10 +98,10 @@ def test_history_is_per_user_newest_first_and_deletable_only_by_owner(db):
     assert [j["id"] for j in accounts.list_history(db, a.id)] == ["2" * 32]
 
 
-def test_list_history_prunes_rows_expired_more_than_a_day_ago(db):
+def test_list_history_keeps_30_days(db):
     a = accounts.create_user(db, "a@b.co", "h")
     now = time.time()
-    accounts.add_history(db, a.id, "1" * 32, "gone.csv", "k", now - 200000, now - 90000)
-    accounts.add_history(db, a.id, "2" * 32, "recent.csv", "k", now - 4000, now - 400)
+    accounts.add_history(db, a.id, "1" * 32, "gone.csv", "k", now - 32 * 86400, now - 31 * 86400)
+    accounts.add_history(db, a.id, "2" * 32, "recent.csv", "k", now - 20 * 86400, now - 19 * 86400)
     ids = [j["id"] for j in accounts.list_history(db, a.id)]
-    assert ids == ["2" * 32]  # recently expired rows stay (shown as expired); old ones are pruned
+    assert ids == ["2" * 32]  # rows from the last 30 days stay (shown as expired); older ones are pruned

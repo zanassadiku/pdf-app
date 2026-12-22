@@ -90,30 +90,64 @@ export function renderAuthPage(mode: 'login' | 'signup', d: AuthPageDeps): HTMLE
         h('a', { href: signup ? '#/login' : '#/signup' }, signup ? 'Log in' : 'Create an account'))));
 }
 
-const when = (t: number) => new Date(t * 1000).toLocaleString();
+/** "Today, 3:42 PM", "Yesterday, 9:05 AM" or "Dec 3, 3:42 PM". */
+export function when(t: number, now = new Date()): string {
+  const d = new Date(t * 1000);
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 86400000);
+  if (diff === 0) return `Today, ${time}`;
+  if (diff === 1) return `Yesterday, ${time}`;
+  return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })}, ${time}`;
+}
+
+const STATUS: Record<string, string> = { done: 'Ready', queued: 'Waiting', processing: 'Converting', failed: 'Failed', expired: 'Expired' };
+const busyJob = (j: HistoryJob) => j.status === 'queued' || j.status === 'processing';
+/** "sales report.csv" -> "CSV"; names without an extension get "FILE". */
+const extOf = (name: string) => (/\.([a-z0-9]{1,5})(?:\s|$)/i.exec(name)?.[1] ?? 'file').toUpperCase();
 
 export function renderAccountPage(d: AuthPageDeps): HTMLElement {
   const { me } = d;
   const list = h('ul', { class: 'hist' });
-  const status = h('p', { class: 'note', role: 'status' }, 'Loading your conversions…');
+  const status = h('p', { class: 'note', role: 'status' }, 'Loading your files…');
+  const count = h('span', { class: 'hist-count' });
+  const empty = h('div', { class: 'hist-empty', hidden: true },
+    h('p', {}, 'No files yet. Files you convert while logged in show up here.'),
+    h('a', { class: 'btn sm', href: '#/convert' }, 'Convert a file'));
+  const showCount = () => {
+    const n = list.childElementCount;
+    count.textContent = n ? `${n} ${n === 1 ? 'file' : 'files'}` : '';
+    empty.hidden = n > 0;
+  };
 
   const row = (j: HistoryJob) => {
-    const li = h('li', { class: 'hist-row' });
+    const li = h('li', { class: `hist-row s-${j.status}` });
     const del = h('button', { class: 'btn ghost sm', type: 'button', 'aria-label': `Delete ${j.name}` }, 'Delete');
     del.addEventListener('click', () => {
       del.disabled = true;
-      d.api.deleteJob(j.id).then(() => { li.remove(); if (!list.childElementCount) status.textContent = 'No conversions yet.'; }, err => { del.disabled = false; status.textContent = errText(err); });
+      d.api.deleteJob(j.id).then(() => { li.remove(); showCount(); }, err => { del.disabled = false; status.textContent = errText(err); });
     });
     li.append(
-      h('span', { class: 'hist-name' }, j.name), h('span', { class: 'hist-kind' }, j.kind),
-      h('span', { class: 'hist-when' }, when(j.created_at)), h('span', { class: `hist-status s-${j.status}` }, j.status),
-      ...(j.status === 'done' ? [h('a', { class: 'btn sm', href: `/api/jobs/${j.id}/download` }, 'Download')] : []), del);
+      h('span', { class: 'hist-ext', 'aria-hidden': 'true' }, extOf(j.name)),
+      h('div', { class: 'hist-main' },
+        h('span', { class: 'hist-name' }, j.name),
+        h('span', { class: 'hist-meta' }, h('span', { class: 'hist-kind' }, j.kind), ' · ', h('span', { class: 'hist-when' }, when(j.created_at)))),
+      h('span', { class: `hist-status s-${j.status}` }, STATUS[j.status] ?? j.status),
+      h('div', { class: 'hist-acts' },
+        ...(j.status === 'done' ? [h('a', { class: 'btn sm', href: `/api/jobs/${j.id}/download` }, 'Download')] : []), del));
     return li;
   };
-  d.api.fetchHistory().then(jobs => {
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const load = () => d.api.fetchHistory().then(jobs => {
     list.replaceChildren(...jobs.map(row));
-    status.textContent = jobs.length ? '' : 'No conversions yet.';
+    status.textContent = '';
+    showCount();
+    // Something still converting: look again shortly, as long as the page is open.
+    clearTimeout(timer);
+    if (jobs.some(busyJob)) timer = setTimeout(() => { if (page.isConnected) void load(); }, 3000);
   }, err => { status.textContent = errText(err); });
+  void load();
 
   const nameField = field('Your name', 'text', 'name', { maxlength: 60, autocapitalize: 'words', value: me.user?.name ?? '' });
   const nameMsg = h('div', { class: 'form-err', role: 'alert', tabindex: '-1' });
@@ -146,14 +180,20 @@ export function renderAccountPage(d: AuthPageDeps): HTMLElement {
     d.api.deleteAccount(delPw.input.value).then(() => d.finish('#/'), err => { delBtn.disabled = false; showError(delErr, errText(err)); });
   });
 
-  return h('section', { class: 'tpage authpage' },
+  const page = h('section', { class: 'tpage authpage acctpage' },
     backLink(),
     h('h1', { class: 'headline' }, me.user?.name ? `Hi, ${me.user.name.split(' ')[0]}` : 'My account'),
     h('p', { class: 'sub' }, me.user?.email ?? ''),
-    h('div', { class: 'panel authcard' }, nameForm),
-    h('div', { class: 'panel authcard' },
-      h('p', {}, `Your limits: files up to ${me.limits.max_upload_mb} MB, ${me.limits.rate_per_minute} conversions a minute, downloads kept for ${me.limits.retention_hours} hours.`),
-      logoutBtn),
-    h('h2', { class: 'subhead' }, 'Your conversions'), status, list,
+    h('section', { class: 'hist-box', 'aria-labelledby': 'hist-t' },
+      h('div', { class: 'hist-head' }, h('h2', { class: 'subhead', id: 'hist-t' }, 'Your files'), count),
+      h('p', { class: 'note' }, `Everything you convert while logged in. Downloads are kept for ${me.limits.retention_hours} hours; this list keeps the last 30 days.`),
+      status, list, empty),
+    h('div', { class: 'acct-grid' },
+      h('div', { class: 'panel authcard' }, h('h2', { class: 'subhead' }, 'Profile'), nameForm),
+      h('div', { class: 'panel authcard' },
+        h('h2', { class: 'subhead' }, 'Your plan'),
+        h('p', {}, `Unlimited conversions, files up to ${me.limits.max_upload_mb} MB, ${me.limits.rate_per_minute} conversions a minute, downloads kept for ${me.limits.retention_hours} hours.`),
+        logoutBtn)),
     h('details', { class: 'danger' }, h('summary', {}, 'Delete account'), delForm));
+  return page;
 }

@@ -25,7 +25,7 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+$")
 PASSWORD_MIN = 8
 PASSWORD_MAX = 128
 NAME_MAX = 60
-HISTORY_PRUNE_AFTER = 86400  # keep expired rows for a day so the list can show them as "expired"
+HISTORY_PRUNE_AFTER = 30 * 86400  # the list keeps 30 days: after the download is gone a row shows as "expired"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (

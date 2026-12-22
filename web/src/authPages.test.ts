@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api';
 import { ANON_ME, type HistoryJob } from './auth';
-import { renderAccountPage, renderAuthPage, type AuthPageDeps } from './authPages';
+import { renderAccountPage, renderAuthPage, when, type AuthPageDeps } from './authPages';
 
 const flush = () => new Promise(r => setTimeout(r, 0));
 const meIn = { user: { id: 1, email: 'zana@example.com' }, limits: { max_upload_mb: 400, retention_hours: 24, rate_per_minute: 60 } };
@@ -168,12 +168,44 @@ describe('account page', () => {
     expect(rows[0]!.querySelector('a[href="/api/jobs/' + 'a'.repeat(32) + '/download"]')).not.toBeNull();
     expect(rows[1]!.querySelector('a')).toBeNull();
     expect(rows[2]!.querySelector('a')).toBeNull();
+    expect([...rows].map(r => r.querySelector('.hist-status')!.textContent)).toEqual(['Ready', 'Converting', 'Expired']);
+    expect(rows[1]!.querySelector('.hist-ext')!.textContent).toBe('CSV');
+    expect(root.querySelector('.hist-count')!.textContent).toBe('3 files');
+    expect(root.querySelector('h2')!.textContent).toBe('Your files'); // the history comes first
+  });
+
+  it('looks again while a file is still converting, and stops once it is ready', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchHistory = vi.fn()
+        .mockResolvedValueOnce([job({ status: 'processing' })])
+        .mockResolvedValue([job({ status: 'done' })]);
+      const root = renderAccountPage(deps({ fetchHistory }, meIn));
+      document.body.replaceChildren(root);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(root.querySelector('.hist-status')!.textContent).toBe('Converting');
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(root.querySelector('.hist-status')!.textContent).toBe('Ready');
+      await vi.advanceTimersByTimeAsync(10000);
+      expect(fetchHistory).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('formats dates as Today / Yesterday / a short date', () => {
+    const now = new Date(2026, 11, 22, 15, 0);
+    expect(when(new Date(2026, 11, 22, 9, 5).getTime() / 1000, now)).toBe('Today, 9:05 AM');
+    expect(when(new Date(2026, 11, 21, 15, 42).getTime() / 1000, now)).toBe('Yesterday, 3:42 PM');
+    expect(when(new Date(2026, 11, 3, 15, 42).getTime() / 1000, now)).toBe('Dec 3, 3:42 PM');
+    expect(when(new Date(2025, 5, 1, 8, 0).getTime() / 1000, now)).toBe('Jun 1, 2025, 8:00 AM');
   });
 
   it('shows an empty state', async () => {
     const root = renderAccountPage(deps({ fetchHistory: vi.fn(async () => []) }, meIn));
     await flush();
-    expect(root.textContent).toContain('No conversions yet');
+    expect(root.textContent).toContain('No files yet');
+    expect(root.querySelector('.hist-empty a')!.getAttribute('href')).toBe('#/convert');
   });
 
   it('deletes a job and removes its row', async () => {
@@ -184,6 +216,7 @@ describe('account page', () => {
     await flush();
     expect(d.api.deleteJob).toHaveBeenCalledWith('a'.repeat(32));
     expect(root.querySelectorAll('li.hist-row').length).toBe(0);
+    expect((root.querySelector('.hist-empty') as HTMLElement).hidden).toBe(false);
   });
 
   it('logs out and finishes on the home page', async () => {
