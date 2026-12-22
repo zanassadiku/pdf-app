@@ -1,4 +1,4 @@
-"""Site-wide totals shown on the home page: files converted and bytes processed, counted from the first job.
+"""Site-wide totals shown on the home page: files uploaded and bytes processed, counted as each job starts.
 
 A one-row SQLite table on its own volume (Redis is not persistent). The worker adds to it when a job
 finishes successfully; the api only reads it. Nothing about the file itself is stored, only the two sums.

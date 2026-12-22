@@ -33,13 +33,13 @@ def test_successful_conversion_is_counted_with_its_input_size(settings, redis_cl
     assert stats.read(settings.stats_db_path)["bytes"] == len(content.encode())
 
 
-def test_failed_conversion_is_not_counted(settings, redis_client, monkeypatch):
+def test_every_upload_is_counted_even_if_the_conversion_fails(settings, redis_client, monkeypatch):
     def fail(*a, **k):
         raise ConversionError("nope")
 
     monkeypatch.setattr(tasks.pipeline, "convert_file", fail)
     tasks.run_conversion(make_job(settings, redis_client), redis_client=redis_client, settings=settings)
-    assert stats.read(settings.stats_db_path)["files"] == 0
+    assert stats.read(settings.stats_db_path)["files"] == 1
 
 
 def test_stats_endpoint(make_client, settings):

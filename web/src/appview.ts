@@ -41,12 +41,12 @@ export function createAppView(d: AppViewDeps) {
   let toolPage: { destroy(): void } | null = null; // the mounted tool page, torn down on every re-render
 
   const homeLink = () => backLink();
-  // One request per 30 s at most: the home page re-renders when the tool list arrives.
+  // One request per 5 s at most: the home page re-renders when the tool list arrives.
   let statsAt = 0;
   let statsP: Promise<SiteStats> | null = null;
   let statsSeen = false; // count up only the first time the numbers arrive, not on every re-render
   const loadStats = () => {
-    if (!statsP || Date.now() - statsAt > 30_000) {
+    if (!statsP || Date.now() - statsAt > 5_000) {
       statsAt = Date.now();
       statsP = d.fetchStats!();
       statsP.then(() => { statsSeen = true; }, () => { statsP = null; });
@@ -57,7 +57,7 @@ export function createAppView(d: AppViewDeps) {
   function build(): void {
     if (route.name === 'home') {
       appView.append(renderHome(catalog, state, retry, d.home));
-      if (d.fetchStats) appView.append(renderStatsBand(loadStats, { animate: !statsSeen }));
+      if (d.fetchStats) appView.append(renderStatsBand(loadStats, { animate: !statsSeen, poll: d.fetchStats }));
     } else if (route.name === 'tool') {
       const id = route.id;
       const tool = catalog?.tools.find(t => t.id === id);
