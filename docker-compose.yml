@@ -37,7 +37,7 @@ services:
       TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-172.30.0.10}
       # Upload spool on a DISK volume: a 200 MB upload must not count against the api's RAM limit.
       TMPDIR: /spool
-    volumes: [data:/data, spool:/spool]
+    volumes: [data:/data, spool:/spool, accounts:/accounts]
     depends_on:
       redis: { condition: service_healthy }
     mem_limit: 512m
@@ -157,4 +157,5 @@ networks:
 volumes:
   data:
   spool:
+  accounts:
   webupload:

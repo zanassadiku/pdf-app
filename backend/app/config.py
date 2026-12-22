@@ -18,6 +18,17 @@ class Settings(BaseSettings):
     min_free_disk_mb: int = 1024
     max_queue_length: int = 200
 
+    # --- optional accounts ---
+    accounts_db_path: Path = Path("/accounts/accounts.db")
+    cookie_secure: str = "auto"  # "auto" (secure iff the request is https), "true" or "false"
+    session_days: int = 30
+    user_max_upload_mb: int = 400
+    user_rate_limit_per_minute: int = 60
+    user_job_ttl_seconds: int = 86400
+    login_max_failures: int = 5
+    login_lock_seconds: int = 900
+    auth_attempts_per_hour: int = 20
+
     @property
     def job_timeout_seconds(self) -> int:
         """RQ hard limit per job. Worst case is a 2-hop route with up to ~4 tool runs (e.g. ffprobe,
@@ -32,6 +43,10 @@ class Settings(BaseSettings):
     @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024
+
+    @property
+    def user_max_upload_bytes(self) -> int:
+        return self.user_max_upload_mb * 1024 * 1024
 
 
 @lru_cache

@@ -24,7 +24,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 
-RUN useradd --create-home --uid 10001 app && mkdir /data /spool && chown app /data /spool
+RUN useradd --create-home --uid 10001 app && mkdir /data /spool /accounts && chown app /data /spool /accounts
 USER app
 
 ENTRYPOINT ["tini", "--"]

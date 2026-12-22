@@ -13,6 +13,7 @@ def settings(tmp_path):
         redis_url="redis://unused:6379/0",
         max_upload_mb=1,
         rate_limit_per_minute=1000,
+        accounts_db_path=tmp_path / "accounts" / "accounts.db",
     )
 
 
@@ -62,3 +63,11 @@ def _out_dirs_exist(monkeypatch):
         return real(src, src_fmt, dst_fmt, out_dir, *a, **k)
 
     monkeypatch.setattr(pipeline, "convert_file", wrapper)
+
+
+@pytest.fixture(autouse=True)
+def _fast_scrypt(monkeypatch):
+    """Real parameters cost ~100 ms per hash; tests use a tiny cost (verify reads n from the stored hash)."""
+    from app import accounts
+
+    monkeypatch.setattr(accounts, "SCRYPT_N", 2**4)
