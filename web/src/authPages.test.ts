@@ -13,12 +13,14 @@ function deps(over: Partial<AuthPageDeps['api']> = {}, me = ANON_ME): AuthPageDe
     me,
     finish: vi.fn(),
     api: {
-      login: vi.fn(async () => ({})), signup: vi.fn(async () => ({})), logout: vi.fn(async () => undefined),
+      login: vi.fn(async () => ({})), signup: vi.fn(async () => ({})), updateName: vi.fn(async () => ({})), logout: vi.fn(async () => undefined),
       deleteAccount: vi.fn(async () => undefined), fetchHistory: vi.fn(async () => [job()]), deleteJob: vi.fn(async () => undefined), ...over,
     },
   };
 }
-const fill = (root: HTMLElement, email: string, pw: string) => {
+const fill = (root: HTMLElement, email: string, pw: string, name = 'Zana Sadiku') => {
+  const nm = root.querySelector('input[autocomplete="name"]') as HTMLInputElement | null;
+  if (nm) nm.value = name;
   (root.querySelector('input[type="email"]') as HTMLInputElement).value = email;
   (root.querySelector('input[type="password"]') as HTMLInputElement).value = pw;
 };
@@ -118,6 +120,18 @@ describe('login page', () => {
 });
 
 describe('signup page', () => {
+  it('asks for a full name first and requires it', async () => {
+    const d = deps();
+    const root = renderAuthPage('signup', d);
+    const labels = [...root.querySelectorAll('form label')].map(l => l.textContent);
+    expect(labels).toEqual(['Full name', 'Email', 'Password']);
+    fill(root, 'a@b.co', 'longenough1', '   ');
+    submit(root);
+    await flush();
+    expect(d.api.signup).not.toHaveBeenCalled();
+    expect(root.querySelector('[role="alert"]')!.textContent).toBe('Enter your name (up to 60 characters).');
+  });
+
   it('warns that there is no password reset, uses new-password and rejects a short password locally', async () => {
     const d = deps();
     const root = renderAuthPage('signup', d);
@@ -136,7 +150,7 @@ describe('signup page', () => {
     fill(root, 'a@b.co', 'longenough1');
     submit(root);
     await flush();
-    expect(d.api.signup).toHaveBeenCalledWith('a@b.co', 'longenough1');
+    expect(d.api.signup).toHaveBeenCalledWith('a@b.co', 'longenough1', 'Zana Sadiku');
     expect(d.finish).toHaveBeenCalledWith('#/');
   });
 });
@@ -212,5 +226,26 @@ describe('account page', () => {
     await flush();
     expect(root.querySelector('details [role="alert"]')!.textContent).toBe('Wrong email or password.');
     expect(d.finish).not.toHaveBeenCalled();
+  });
+});
+
+describe('account page name', () => {
+  it('lets an account without a name add one, then reloads', async () => {
+    const d = deps({}, meIn);
+    const root = renderAccountPage(d);
+    document.body.replaceChildren(root);
+    expect(root.textContent).toContain('Add your name');
+    const input = root.querySelector('.nameform input') as HTMLInputElement;
+    input.value = '  Zana   Sadiku ';
+    root.querySelector('.nameform')!.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    await flush();
+    expect(d.api.updateName).toHaveBeenCalledWith('Zana Sadiku');
+    expect(d.finish).toHaveBeenCalledWith('#/account');
+  });
+
+  it('greets a named user and fills in the current name', () => {
+    const root = renderAccountPage(deps({}, { ...meIn, user: { ...meIn.user, name: 'Zana Sadiku' } }));
+    expect(root.querySelector('h1')!.textContent).toBe('Hi, Zana');
+    expect((root.querySelector('.nameform input') as HTMLInputElement).value).toBe('Zana Sadiku');
   });
 });

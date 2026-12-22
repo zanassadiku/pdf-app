@@ -792,8 +792,19 @@ main { position: relative; }
 
 /* ---------- Account control ---------- */
 .acct { position: relative; display: flex; align-items: center; margin-right: .6rem; }
-.acct-btn { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.acct-menu { position: absolute; right: 0; top: calc(100% + .5rem); z-index: 40; min-width: 11rem; padding: .4rem; display: grid; gap: .1rem; border-radius: 1rem;
+.acct-btn { display: inline-flex; align-items: center; gap: .55rem; max-width: 12rem; padding-left: .45rem; white-space: nowrap; text-transform: none; letter-spacing: .01em; font-size: .88rem; }
+.acct-av {
+  flex: none; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 50%;
+  background: var(--berry); color: var(--on-berry); font-size: .8rem; font-weight: 700; letter-spacing: 0;
+}
+.acct-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.acct-who { display: grid; gap: .1rem; padding: .55rem .8rem .65rem; margin-bottom: .2rem; border-bottom: 1px solid var(--line); font-size: .85rem; }
+.acct-who strong { color: var(--ink); overflow-wrap: anywhere; }
+.acct-who span { color: var(--mute); font-size: .8rem; overflow-wrap: anywhere; }
+.form-ok { margin: 0; color: var(--ink-2); font-size: .88rem; }
+.form-ok:empty { display: none; }
+.nameform .btn { justify-self: start; }
+.acct-menu { position: absolute; right: 0; top: calc(100% + .5rem); z-index: 40; min-width: 11rem; width: max-content; max-width: min(20rem, 90vw); padding: .4rem; display: grid; gap: .1rem; border-radius: 1rem;
   border: 1px solid var(--hi); background: color-mix(in srgb, var(--paper) 86%, transparent); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
   box-shadow: 0 24px 48px -24px var(--berry); animation: rise .25s var(--ease) backwards; }
 .acct-menu[hidden] { display: none; }

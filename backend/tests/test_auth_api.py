@@ -12,7 +12,7 @@ def client(make_client):
 
 
 def signup(c, email=EMAIL, pw=PW):
-    return c.post("/api/auth/signup", json={"email": email, "password": pw})
+    return c.post("/api/auth/signup", json={"email": email, "password": pw, "name": "Test User"})
 
 
 def test_signup_sets_a_hardened_cookie_and_returns_the_user(client):
@@ -147,7 +147,7 @@ def test_login_with_a_cookie_invalidates_the_old_session(client, settings):
 def test_signup_with_a_cookie_invalidates_the_old_session(client, settings):
     signup(client)
     old = client.cookies.get("cv_session")
-    res = client.post("/api/auth/signup", json={"email": "other@example.com", "password": PW}, headers=OK)
+    res = client.post("/api/auth/signup", json={"email": "other@example.com", "password": PW, "name": "Test User"}, headers=OK)
     assert res.status_code == 201
     assert accounts.user_for_token(settings.accounts_db_path, old) is None
 
@@ -160,10 +160,45 @@ def test_login_answers_429_instead_of_hanging_when_hashing_is_saturated(client, 
     try:
         res = client.post("/api/auth/login", json={"email": EMAIL, "password": PW})
         assert res.status_code == 429 and res.json()["detail"] == "Too many attempts. Try again later."
-        assert client.post("/api/auth/signup", json={"email": "n@example.com", "password": PW}).status_code == 429
+        assert client.post("/api/auth/signup", json={"email": "n@example.com", "password": PW, "name": "Test User"}).status_code == 429
         res = client.post("/api/auth/login", json={"email": "nobody@example.com", "password": PW})  # dummy-hash path
         assert res.status_code == 429
     finally:
         for _ in held:
             accounts.SCRYPT_SLOTS.release()
     assert client.post("/api/auth/login", json={"email": EMAIL, "password": PW}).status_code == 200
+
+
+def test_signup_needs_a_name_and_returns_it_tidied(client):
+    no_name = client.post("/api/auth/signup", json={"email": EMAIL, "password": PW})
+    assert no_name.status_code == 422 and no_name.json()["detail"] == "Enter your name (up to 60 characters)."
+    for bad in ["   ", "x" * 61, "Bad\u0000Name", "Zero\u200bWidth"]:
+        assert client.post("/api/auth/signup", json={"email": EMAIL, "password": PW, "name": bad}).status_code == 422
+    res = client.post("/api/auth/signup", json={"email": EMAIL, "password": PW, "name": "  Zana   Sadiku "})
+    assert res.status_code == 201
+    assert res.json()["user"]["name"] == "Zana Sadiku"
+    assert client.get("/api/auth/me").json()["user"]["name"] == "Zana Sadiku"
+
+
+def test_the_name_can_be_changed(client):
+    signup(client)
+    client.headers["Origin"] = "http://testserver"
+    res = client.patch("/api/auth/account", json={"name": "New Name"})
+    assert res.status_code == 200 and res.json()["user"]["name"] == "New Name"
+    assert client.get("/api/auth/me").json()["user"]["name"] == "New Name"
+    assert client.patch("/api/auth/account", json={"name": ""}).status_code == 422
+    client.cookies.clear()
+    assert client.patch("/api/auth/account", json={"name": "Someone"}).status_code == 401
+
+
+def test_accounts_made_before_names_get_an_empty_name(settings):
+    import sqlite3
+
+    settings.accounts_db_path.parent.mkdir(parents=True, exist_ok=True)
+    old = sqlite3.connect(settings.accounts_db_path)
+    old.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, created_at REAL NOT NULL)")
+    old.execute("INSERT INTO users (email, password_hash, created_at) VALUES ('old@example.com', 'x', 0)")
+    old.commit()
+    old.close()
+    user = accounts.get_user_by_email(settings.accounts_db_path, "old@example.com")
+    assert user is not None and user.name == ""

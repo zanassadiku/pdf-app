@@ -15,7 +15,7 @@ def client(make_client):
 
 
 def login(c, email="u@example.com"):
-    assert c.post("/api/auth/signup", json={"email": email, "password": PW}).status_code == 201
+    assert c.post("/api/auth/signup", json={"email": email, "password": PW, "name": "Test User"}).status_code == 201
     c.headers["Origin"] = "http://testserver"  # a logged-in browser sends its Origin (same-origin check)
 
 

@@ -7,7 +7,8 @@ import { takeReturn } from './returnTo';
 export interface AuthPageDeps {
   api: {
     login(email: string, password: string): Promise<unknown>;
-    signup(email: string, password: string): Promise<unknown>;
+    signup(email: string, password: string, name: string): Promise<unknown>;
+    updateName(name: string): Promise<unknown>;
     logout(): Promise<void>;
     deleteAccount(password: string): Promise<void>;
     fetchHistory(): Promise<HistoryJob[]>;
@@ -51,24 +52,27 @@ function busy(btn: HTMLButtonElement, on: boolean, idle: string, working: string
 
 export function renderAuthPage(mode: 'login' | 'signup', d: AuthPageDeps): HTMLElement {
   const signup = mode === 'signup';
+  const name = signup ? field('Full name', 'text', 'name', { maxlength: 60, autocapitalize: 'words' }) : null;
   const email = field('Email', 'email', 'email', { inputmode: 'email', autocapitalize: 'none', spellcheck: 'false' });
   const pw = field('Password', 'password', signup ? 'new-password' : 'current-password', signup ? { minlength: 8, maxlength: 128 } : {});
   const alert = h('div', { class: 'form-err', role: 'alert', tabindex: '-1' });
   if (signup && carriedEmail) { email.input.value = carriedEmail; carriedEmail = ''; }
   const idle = signup ? 'Create account' : 'Log in';
   const btn = h('button', { class: 'btn', type: 'submit' }, idle);
-  const form = h('form', { class: 'authform', novalidate: true }, email.row, pw.row,
+  const form = h('form', { class: 'authform', novalidate: true }, name?.row, email.row, pw.row,
     signup ? h('p', { class: 'note' }, 'There is no password reset. If you forget it, the account cannot be recovered.') : null,
     alert, btn);
   form.addEventListener('submit', e => {
     e.preventDefault();
     const em = email.input.value.trim();
     const pass = pw.input.value;
+    const nm = name ? name.input.value.trim().replace(/\s+/g, ' ') : '';
     alert.textContent = '';
+    if (name && (!nm || nm.length > 60)) { showError(alert, 'Enter your name (up to 60 characters).'); return; }
     if (!em || !pass) { showError(alert, 'Enter your email and password.'); return; }
     if (signup && (pass.length < 8 || pass.length > 128)) { showError(alert, 'Use a password of 8 to 128 characters.'); return; }
     busy(btn, true, idle, signup ? 'Creating…' : 'Logging in…');
-    (signup ? d.api.signup(em, pass) : d.api.login(em, pass)).then(
+    (signup ? d.api.signup(em, pass, nm) : d.api.login(em, pass)).then(
       () => d.finish(takeReturn()),
       err => {
         busy(btn, false, idle, '');
@@ -80,7 +84,7 @@ export function renderAuthPage(mode: 'login' | 'signup', d: AuthPageDeps): HTMLE
   return h('section', { class: 'tpage authpage' },
     backLink(),
     h('h1', { class: 'headline' }, signup ? 'Create your account' : 'Log in'),
-    h('p', { class: 'sub' }, signup ? 'Optional. Get a history, bigger files and 24-hour downloads.' : 'Welcome back.'),
+    h('p', { class: 'sub' }, signup ? 'Free. Unlimited conversions, a history, bigger files and 24-hour downloads.' : 'Welcome back.'),
     h('div', { class: 'panel authcard' }, form,
       h('p', { class: 'switch' }, signup ? 'Already have an account? ' : 'New here? ',
         h('a', { href: signup ? '#/login' : '#/signup' }, signup ? 'Log in' : 'Create an account'))));
@@ -111,6 +115,22 @@ export function renderAccountPage(d: AuthPageDeps): HTMLElement {
     status.textContent = jobs.length ? '' : 'No conversions yet.';
   }, err => { status.textContent = errText(err); });
 
+  const nameField = field('Your name', 'text', 'name', { maxlength: 60, autocapitalize: 'words', value: me.user?.name ?? '' });
+  const nameMsg = h('div', { class: 'form-err', role: 'alert', tabindex: '-1' });
+  const nameOk = h('p', { class: 'form-ok', role: 'status' });
+  const nameBtn = h('button', { class: 'btn sm', type: 'submit' }, 'Save name');
+  const nameForm = h('form', { class: 'authform nameform', novalidate: true },
+    me.user?.name ? null : h('p', { class: 'note' }, 'Add your name. It is shown in the top right instead of your email.'),
+    nameField.row, nameMsg, nameOk, nameBtn);
+  nameForm.addEventListener('submit', e => {
+    e.preventDefault();
+    const nm = nameField.input.value.trim().replace(/\s+/g, ' ');
+    nameMsg.textContent = ''; nameOk.textContent = '';
+    if (!nm || nm.length > 60) { showError(nameMsg, 'Enter your name (up to 60 characters).'); return; }
+    nameBtn.disabled = true;
+    d.api.updateName(nm).then(() => d.finish('#/account'), err => { nameBtn.disabled = false; showError(nameMsg, errText(err)); });
+  });
+
   const logoutBtn = h('button', { class: 'btn ghost', type: 'button' }, 'Log out');
   logoutBtn.addEventListener('click', () => { d.api.logout().catch(() => undefined).finally(() => d.finish('#/')); });
 
@@ -128,8 +148,9 @@ export function renderAccountPage(d: AuthPageDeps): HTMLElement {
 
   return h('section', { class: 'tpage authpage' },
     backLink(),
-    h('h1', { class: 'headline' }, 'My account'),
+    h('h1', { class: 'headline' }, me.user?.name ? `Hi, ${me.user.name.split(' ')[0]}` : 'My account'),
     h('p', { class: 'sub' }, me.user?.email ?? ''),
+    h('div', { class: 'panel authcard' }, nameForm),
     h('div', { class: 'panel authcard' },
       h('p', {}, `Your limits: files up to ${me.limits.max_upload_mb} MB, ${me.limits.rate_per_minute} conversions a minute, downloads kept for ${me.limits.retention_hours} hours.`),
       logoutBtn),

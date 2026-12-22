@@ -31,7 +31,7 @@ describe('auth client', () => {
 
   it('maps a network failure to the standard message', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('x'); }));
-    await expect(signup('a@b.co', 'pw')).rejects.toEqual(new ApiError(0, MSG.network));
+    await expect(signup('a@b.co', 'pw', 'A B')).rejects.toEqual(new ApiError(0, MSG.network));
   });
 
   it('logout and deleteJob accept 204', async () => {

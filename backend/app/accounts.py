@@ -10,6 +10,7 @@ import secrets
 import sqlite3
 import threading
 import time
+import unicodedata
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
@@ -23,6 +24,7 @@ _MAX_N = 2**20
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+$")
 PASSWORD_MIN = 8
 PASSWORD_MAX = 128
+NAME_MAX = 60
 HISTORY_PRUNE_AFTER = 86400  # keep expired rows for a day so the list can show them as "expired"
 
 SCHEMA = """
@@ -30,7 +32,8 @@ CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY,
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
-  created_at REAL NOT NULL
+  created_at REAL NOT NULL,
+  name TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
@@ -56,6 +59,7 @@ class User:
     id: int
     email: str
     password_hash: str
+    name: str = ""
 
 
 # ---------------------------------------------------------------- passwords and input rules
@@ -125,6 +129,16 @@ def normalize_email(raw: object) -> str | None:
     return email
 
 
+def normalize_name(raw: object) -> str | None:
+    """A display name: spaces collapsed, 1 to NAME_MAX characters, no control or invisible formatting characters."""
+    if not isinstance(raw, str):
+        return None
+    name = " ".join(unicodedata.normalize("NFC", raw).split())
+    if not 1 <= len(name) <= NAME_MAX or any(unicodedata.category(c)[0] == "C" for c in name):
+        return None
+    return name
+
+
 def password_ok(password: object) -> bool:
     return isinstance(password, str) and PASSWORD_MIN <= len(password) <= PASSWORD_MAX
 
@@ -140,9 +154,21 @@ def connect(path: Path):
         conn.execute("PRAGMA foreign_keys=ON")
         conn.execute("PRAGMA journal_mode=WAL")
         conn.executescript(SCHEMA)
+        _add_name_column(conn)
         yield conn
     finally:
         conn.close()
+
+
+def _add_name_column(conn: sqlite3.Connection) -> None:
+    """Databases made before names existed get the column (existing users start with an empty name)."""
+    if any(row["name"] == "name" for row in conn.execute("PRAGMA table_info(users)")):
+        return
+    try:
+        conn.execute("ALTER TABLE users ADD COLUMN name TEXT NOT NULL DEFAULT ''")
+    except sqlite3.OperationalError as exc:  # another connection added it first
+        if "duplicate column" not in str(exc):
+            raise
 
 
 def _token_hash(token: str) -> str:
@@ -150,24 +176,30 @@ def _token_hash(token: str) -> str:
 
 
 def _user(row: sqlite3.Row | None) -> User | None:
-    return None if row is None else User(id=row["id"], email=row["email"], password_hash=row["password_hash"])
+    return None if row is None else User(id=row["id"], email=row["email"], password_hash=row["password_hash"], name=row["name"])
 
 
 # ---------------------------------------------------------------- users and sessions
-def create_user(path: Path, email: str, password_hash: str) -> User | None:
+def create_user(path: Path, email: str, password_hash: str, name: str = "") -> User | None:
     with connect(path) as conn:
         try:
             cur = conn.execute(
-                "INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?)", (email, password_hash, time.time())
+                "INSERT INTO users (email, password_hash, created_at, name) VALUES (?, ?, ?, ?)",
+                (email, password_hash, time.time(), name),
             )
         except sqlite3.IntegrityError:
             return None
-        return User(id=cur.lastrowid, email=email, password_hash=password_hash)
+        return User(id=cur.lastrowid, email=email, password_hash=password_hash, name=name)
+
+
+def set_name(path: Path, user_id: int, name: str) -> None:
+    with connect(path) as conn:
+        conn.execute("UPDATE users SET name = ? WHERE id = ?", (name, user_id))
 
 
 def get_user_by_email(path: Path, email: str) -> User | None:
     with connect(path) as conn:
-        return _user(conn.execute("SELECT id, email, password_hash FROM users WHERE email = ?", (email,)).fetchone())
+        return _user(conn.execute("SELECT id, email, password_hash, name FROM users WHERE email = ?", (email,)).fetchone())
 
 
 def create_session(path: Path, user_id: int, ttl_seconds: float) -> str:
@@ -186,7 +218,7 @@ def user_for_token(path: Path, token: str) -> User | None:
         return None
     with connect(path) as conn:
         row = conn.execute(
-            "SELECT u.id, u.email, u.password_hash FROM sessions s JOIN users u ON u.id = s.user_id "
+            "SELECT u.id, u.email, u.password_hash, u.name FROM sessions s JOIN users u ON u.id = s.user_id "
             "WHERE s.token_hash = ? AND s.expires_at > ?",
             (_token_hash(token), time.time()),
         ).fetchone()

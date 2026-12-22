@@ -15,10 +15,19 @@ describe('renderAccountControl', () => {
     expect(a.textContent).toBe('Log in');
   });
 
-  it('shows the email in a menu when logged in, opens it on click and closes it on Escape', () => {
+  it('shows the first name with its initial, and the full name and email in the menu', () => {
+    renderAccountControl(host, { ...me, user: { ...me.user, name: 'Zana Sadiku' } }, vi.fn());
+    const btn = host.querySelector('button')!;
+    expect(btn.querySelector('.acct-av')!.textContent).toBe('Z');
+    expect(btn.querySelector('.acct-name')!.textContent).toBe('Zana');
+    expect(btn.getAttribute('aria-label')).toBe('Account menu for Zana Sadiku');
+    expect(host.querySelector('.acct-who')!.textContent).toBe('Zana Sadikuzana@example.com');
+  });
+
+  it('falls back to the start of the email for accounts without a name; opens on click and closes on Escape', () => {
     renderAccountControl(host, me, vi.fn());
     const btn = host.querySelector('button')!;
-    expect(btn.textContent).toBe('zana@example.com');
+    expect(btn.querySelector('.acct-name')!.textContent).toBe('zana');
     expect(btn.getAttribute('aria-expanded')).toBe('false');
     btn.click();
     expect(btn.getAttribute('aria-expanded')).toBe('true');

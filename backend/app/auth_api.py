@@ -27,6 +27,17 @@ class Credentials(BaseModel):
     password: str = Field(max_length=1024)
 
 
+class SignupBody(Credentials):
+    name: str = Field(default="", max_length=1024)
+
+
+class NameBody(BaseModel):
+    name: str = Field(max_length=1024)
+
+
+NAME_RULE = "Enter your name (up to 60 characters)."
+
+
 class PasswordBody(BaseModel):
     password: str = Field(max_length=1024)
 
@@ -80,15 +91,18 @@ def _start_session(response: Response, request: Request, settings: Settings, use
 
 
 def _public_user(user: accounts.User) -> dict:
-    return {"id": user.id, "email": user.email}
+    return {"id": user.id, "email": user.email, "name": user.name}
 
 
 @router.post("/signup", status_code=201)
 def signup(
-    body: Credentials, request: Request, response: Response,
+    body: SignupBody, request: Request, response: Response,
     settings: Settings = Depends(get_settings), r: Redis = Depends(get_redis),
 ) -> dict:
     _guard(request, r, settings, "")
+    name = accounts.normalize_name(body.name)
+    if name is None:
+        raise HTTPException(status_code=422, detail=NAME_RULE)
     email = accounts.normalize_email(body.email)
     if email is None:
         raise HTTPException(status_code=422, detail="Enter a valid email address.")
@@ -98,7 +112,7 @@ def signup(
         pw_hash = accounts.hash_password(body.password)
     except accounts.Busy:
         raise HTTPException(status_code=429, detail=TOO_MANY) from None
-    user = accounts.create_user(settings.accounts_db_path, email, pw_hash)
+    user = accounts.create_user(settings.accounts_db_path, email, pw_hash, name)
     if user is None:
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
     _start_session(response, request, settings, user)
@@ -144,6 +158,18 @@ def logout(request: Request, settings: Settings = Depends(get_settings)) -> Resp
 @router.get("/me")
 def me(user=Depends(current_user), settings: Settings = Depends(get_settings)) -> dict:
     return {"user": _public_user(user) if user else None, "limits": limits_for(user, settings).public()}
+
+
+@router.patch("/account")
+def update_account(body: NameBody, user=Depends(current_user), settings: Settings = Depends(get_settings)) -> dict:
+    """Change the display name."""
+    if user is None:
+        raise HTTPException(status_code=401, detail="Please log in first.")
+    name = accounts.normalize_name(body.name)
+    if name is None:
+        raise HTTPException(status_code=422, detail=NAME_RULE)
+    accounts.set_name(settings.accounts_db_path, user.id, name)
+    return {"user": {"id": user.id, "email": user.email, "name": name}}
 
 
 @router.delete("/account", status_code=204)

@@ -25,7 +25,7 @@ function setup() {
     uploadTool: vi.fn(() => ({ promise: new Promise<{ job_id: string }>(() => {}), abort: vi.fn() })),
     fetchJob: vi.fn(), watchJob: vi.fn(() => vi.fn()),
   };
-  const auth = { me: ANON_ME, finish: vi.fn(), api: { login: vi.fn(), signup: vi.fn(), logout: vi.fn(), deleteAccount: vi.fn(), fetchHistory: vi.fn(async () => []), deleteJob: vi.fn() } };
+  const auth = { me: ANON_ME, finish: vi.fn(), api: { login: vi.fn(), signup: vi.fn(), updateName: vi.fn(), logout: vi.fn(), deleteAccount: vi.fn(), fetchHistory: vi.fn(async () => []), deleteJob: vi.fn() } };
   return createAppView({ doc: document, appView: appEl, convertView: convertEl, mainEl, fetchTools, toolApi, scrollTop: scrollTop as () => void, auth });
 }
 const flush = () => new Promise(r => setTimeout(r, 0));

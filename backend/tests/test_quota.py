@@ -17,7 +17,7 @@ def upload(c):
 
 
 def login(c):
-    assert c.post("/api/auth/signup", json={"email": "q@example.com", "password": PW}).status_code == 201
+    assert c.post("/api/auth/signup", json={"email": "q@example.com", "password": PW, "name": "Test User"}).status_code == 201
     c.headers["Origin"] = "http://testserver"
 
 

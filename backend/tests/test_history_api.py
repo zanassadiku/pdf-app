@@ -11,7 +11,7 @@ def client(make_client):
 
 
 def signup(c, email):
-    assert c.post("/api/auth/signup", json={"email": email, "password": PW}).status_code == 201
+    assert c.post("/api/auth/signup", json={"email": email, "password": PW, "name": "Test User"}).status_code == 201
 
 
 def upload(c):
