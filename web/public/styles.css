@@ -502,32 +502,23 @@ a.tcard:active { transform: translateY(0) scale(.98); transition-duration: .12s;
   .about .step, .about .acard { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% cover 25%; animation-delay: 0s; }
 }
 .tpage { padding-top: 1rem; }
-/* "← Back" on every page but home: a pill with the arrow in a tinted circle. On wide screens it sits at the
-   far left of the page, in line with the logo; on narrow screens it stays above the content. */
+/* "← Back" on every page but home: a plain pill with the arrow in a tinted circle, no hover animation.
+   On wide screens it sits at the far left of the page, in line with the logo; on narrow screens it stays above the content. */
 .back {
   display: inline-flex; align-items: center; gap: .6rem; min-height: 40px; margin: .25rem 0 1.2rem; padding: .3rem 1.05rem .3rem .3rem;
-  border: 1px solid var(--line); border-radius: 999px;
-  background: color-mix(in srgb, var(--card) 78%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
-  box-shadow: 0 1px 2px rgb(0 0 0 / .06), 0 6px 18px -10px color-mix(in srgb, var(--berry) 45%, transparent);
+  border: 1px solid var(--line); border-radius: 999px; background: var(--card);
   color: var(--ink-2); font-size: .9rem; font-weight: 600; letter-spacing: .01em; text-decoration: none;
-  transition: border-color .2s ease, color .2s ease, box-shadow .2s ease, transform .2s ease;
 }
 .back::before {
   content: "←"; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%;
   background: color-mix(in srgb, var(--berry) 14%, transparent); color: var(--berry); font-size: 1rem; line-height: 1;
-  transition: background-color .2s ease, color .2s ease, transform .2s ease;
 }
-.back:hover, .back:focus-visible {
-  border-color: color-mix(in srgb, var(--berry) 55%, var(--line)); color: var(--ink);
-  box-shadow: 0 1px 2px rgb(0 0 0 / .06), 0 10px 24px -12px color-mix(in srgb, var(--berry) 70%, transparent);
-}
-.back:hover::before, .back:focus-visible::before { background: var(--berry); color: var(--on-berry); transform: translateX(-2px); }
-.back:active { transform: scale(.97); }
+.back:hover { color: var(--ink); }
+.back:focus-visible { outline: 2px solid var(--berry); outline-offset: 2px; }
 main { position: relative; }
 @media (min-width: 1100px) {
   .back { position: absolute; z-index: 2; top: 1.5rem; left: max(clamp(1.25rem, 5vw, 5rem), env(safe-area-inset-left)); margin: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .back, .back::before { transition: none; } .back:hover::before, .back:active { transform: none; } }
 
 /* ---------- Tool page: header, drop zone, workbench (files + options + run), progress and result ---------- */
 .tool .thead { text-align: center; padding: clamp(.4rem, 2.5vw, 1.2rem) 0 clamp(1.2rem, 3vw, 1.8rem); }
