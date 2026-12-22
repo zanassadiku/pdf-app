@@ -18,10 +18,50 @@ const card = (route: Route, title: string, blurb: string, i: number) => {
 const section = (title: string, cards: HTMLElement[]) =>
   h('section', { class: 'tgroup' }, h('h2', { class: 'lede' }, title), h('div', { class: 'tgrid' }, ...cards));
 
+const STEPS: [string, string][] = [
+  ['Pick a tool', 'Convert, merge, compress, sign and more.'],
+  ['Drop your file', 'Drag it in or tap to choose. Nothing to install.'],
+  ['Download the result', 'Ready in seconds, then deleted from the server.'],
+];
+const WHY: [string, string][] = [
+  ['Free', 'No watermarks, no sign-up needed.'],
+  ['Private', 'Files are deleted automatically: within 1 hour, or 24 hours if you log in.'],
+  ['Every format', 'PDF, Office files, images, audio, video and ebooks.'],
+  ['Works everywhere', 'On your computer, on Android with the app, and on iPhone in Safari (Share, then Add to Home Screen).'],
+];
+
+const block = (id: string, title: string, ...body: HTMLElement[]) =>
+  h('section', { class: 'about-block', 'aria-labelledby': id }, h('h2', { class: 'lede', id }, title), ...body);
+
+/** "How it works / Why Convertly / Free account" explainer under the tools. */
+function about(loggedIn: boolean): HTMLElement {
+  const steps = h('ol', { class: 'steps' }, ...STEPS.map(([t, b], i) => {
+    const li = h('li', { class: 'step' }, h('span', { class: 'st-n', 'aria-hidden': 'true' }, String(i + 1)), h('span', { class: 'st-t' }, t), h('span', { class: 'st-b' }, b));
+    li.style.setProperty('--i', String(i));
+    return li;
+  }));
+  const why = h('div', { class: 'tgrid why' }, ...WHY.map(([t, b], i) => {
+    const c = h('div', { class: 'tcard acard' }, h('span', { class: 'tt' }, t), h('span', { class: 'tb' }, b));
+    c.style.setProperty('--i', String(i));
+    return c;
+  }));
+  const cta = loggedIn
+    ? h('a', { class: 'btn ghost', href: hashFor({ name: 'account' }) }, 'Open my account')
+    : h('a', { class: 'btn', href: hashFor({ name: 'signup' }) }, 'Create account');
+  const account = h('div', { class: 'tcard acard perks' },
+    h('span', { class: 'tb' }, 'Log in to get a history of your conversions, bigger files (up to 400 MB), and your files kept for 24 hours. Everything else stays free without an account.'),
+    cta);
+  return h('section', { class: 'about' },
+    block('about-how', 'How it works', steps),
+    block('about-why', 'Why Convertly', why),
+    block('about-acct', 'Free account (optional)', account));
+}
+
 export function renderHome(
   catalog: ToolsCatalog | null,
   state: 'loading' | 'ready' | 'failed',
   go: (r: Route) => void,
+  loggedIn = false,
 ): HTMLElement {
   const root = h('div', { class: 'home' });
   root.append(
@@ -45,5 +85,6 @@ export function renderHome(
       if (tools.length) root.append(section(g.title, tools.map(t => card({ name: 'tool', id: t.id }, t.title, t.blurb, i++))));
     }
   }
+  root.append(about(loggedIn));
   return root;
 }

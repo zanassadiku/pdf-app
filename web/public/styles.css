@@ -482,6 +482,36 @@ a.tcard:active { transform: translateY(0) scale(.98); transition-duration: .12s;
 .tcard.skel .tt { width: 55%; } .tcard.skel .tb { width: 80%; }
 .tfail { margin-top: 2rem; text-align: center; }
 .tfail p { color: var(--ink-2); }
+
+/* ---------- Home: about (how it works / why / account) ---------- */
+.about { margin-top: clamp(2.6rem, 6vw, 4rem); display: grid; gap: 2.2rem; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: .9rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); counter-reset: none; }
+.step {
+  position: relative; display: grid; grid-template-columns: auto 1fr; column-gap: .9rem; row-gap: .2rem; align-items: center;
+  padding: 1.1rem 1.2rem; border-radius: var(--r-md); background-color: var(--card); border: 1px solid var(--rim);
+  box-shadow: inset 0 1px 0 var(--hi), 0 24px 60px -28px var(--shadow);
+}
+.st-n {
+  grid-row: span 2; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%;
+  background: var(--berry); background-image: var(--grad); color: var(--on-berry); font-family: var(--display); font-size: 1.2rem;
+  box-shadow: var(--glow); animation: bob 3.2s ease-in-out infinite; animation-delay: calc(var(--i, 0) * .4s);
+}
+.st-t { font-family: var(--display); font-size: 1.2rem; line-height: 1.2; }
+.st-b { color: var(--ink-2); font-size: .93rem; }
+@media (min-width: 760px) { /* soft connector between the three steps */
+  .step:not(:last-child)::after {
+    content: ""; position: absolute; top: 50%; right: -.9rem; width: .9rem; height: 2px;
+    background: linear-gradient(90deg, var(--rose), transparent);
+  }
+}
+.acard { min-height: 0; }
+.why { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.perks { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1.4rem; }
+.perks .tb { flex: 1 1 22rem; font-size: 1rem; }
+.perks .btn { margin-top: 0; }
+@supports (animation-timeline: view()) { /* fade in as the section scrolls into view */
+  .about .step, .about .acard { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% cover 25%; animation-delay: 0s; }
+}
 .tpage { padding-top: 1rem; }
 .tpage .back { display: inline-flex; align-items: center; min-height: 44px; color: var(--berry); text-decoration: none; font-weight: 600; }
 .tpage .back:hover { text-decoration: underline; }

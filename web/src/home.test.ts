@@ -13,8 +13,8 @@ const go = vi.fn();
 describe('renderHome', () => {
   it('renders Convert first, then groups in catalog order', () => {
     const el = renderHome(catalog, 'ready', go);
-    expect([...el.querySelectorAll('h2')].map(h => h.textContent)).toEqual(['Convert', 'Organize', 'Edit & secure']);
-    const links = [...el.querySelectorAll('a')];
+    expect([...el.querySelectorAll('.tgroup h2')].map(h => h.textContent)).toEqual(['Convert', 'Organize', 'Edit & secure']);
+    const links = [...el.querySelectorAll('.tgroup a')];
     expect(links.map(a => a.getAttribute('href'))).toEqual(['#/convert', '#/t/merge', '#/t/split', '#/t/protect', '#/t/evil']);
     expect(links[0]!.textContent).toContain('Convert');
     expect(links[0]!.textContent).toContain('Turn any file into another format.');
@@ -41,5 +41,38 @@ describe('renderHome', () => {
     const btn = [...el.querySelectorAll('button')].find(b => b.textContent === 'Try again')!;
     btn.click();
     expect(retry).toHaveBeenCalledWith({ name: 'home' });
+  });
+});
+
+describe('about section', () => {
+  const about = (el: HTMLElement) => el.querySelector('section.about')!;
+  it('comes after the tools in every state', () => {
+    for (const [c, s] of [[catalog, 'ready'], [null, 'loading'], [null, 'failed']] as const) {
+      const el = renderHome(c, s, go);
+      expect(el.lastElementChild).toBe(about(el));
+    }
+  });
+  it('explains how it works in three ordered steps', () => {
+    const steps = [...about(renderHome(catalog, 'ready', go)).querySelectorAll('ol.steps > li')];
+    expect(steps.map(li => li.querySelector('.st-t')!.textContent)).toEqual(['Pick a tool', 'Drop your file', 'Download the result']);
+  });
+  it('lists the four reasons, including iPhone via Safari', () => {
+    const a = about(renderHome(catalog, 'ready', go));
+    expect([...a.querySelectorAll('.why .tt')].map(t => t.textContent)).toEqual(['Free', 'Private', 'Every format', 'Works everywhere']);
+    expect(a.textContent).toContain('Add to Home Screen');
+  });
+  it('labels its headings for screen readers', () => {
+    const a = about(renderHome(catalog, 'ready', go));
+    expect([...a.querySelectorAll('h2')].map(h => h.textContent)).toEqual(['How it works', 'Why Convertly', 'Free account (optional)']);
+    for (const s of a.querySelectorAll('section[aria-labelledby]')) {
+      expect(a.querySelector(`#${s.getAttribute('aria-labelledby')}`)).not.toBeNull();
+    }
+  });
+  it('shows Create account only to anonymous visitors', () => {
+    const anon = about(renderHome(catalog, 'ready', go));
+    expect(anon.querySelector('a[href="#/signup"]')!.textContent).toBe('Create account');
+    const inside = about(renderHome(catalog, 'ready', go, true));
+    expect(inside.querySelector('a[href="#/signup"]')).toBeNull();
+    expect(inside.querySelector('a[href="#/account"]')!.textContent).toBe('Open my account');
   });
 });
