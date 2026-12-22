@@ -5,27 +5,27 @@
 @property --spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 
 :root {
-  --paper: #F8FAFC; --ink: #0F172A; --ink-2: #334155; --berry: #2563EB; --berry-2: #1D4ED8;
-  --rose: #93C5FD; --brass: #64748B; --gold: #CBD5E1; --line: #E2E8F0; --mute: #475569; --on-berry: #FFFFFF;
-  --card: #FFFFFF; --blob-1: #DBEAFE; --blob-2: #E2E8F0; --blob-3: #E0E7FF;
+  --paper: #F8FAFC; --ink: #0F172A; --ink-2: #334155; --berry: #5B21B6; --berry-2: #4C1D95;
+  --rose: #C4B5FD; --brass: #64748B; --gold: #CBD5E1; --line: #E2E8F0; --mute: #475569; --on-berry: #FFFFFF;
+  --card: #FFFFFF; --blob-1: #EDE9FE; --blob-2: #E2E8F0; --blob-3: #F3E8FF;
   --shadow: rgba(15, 23, 42, .10); --rim: rgba(15, 23, 42, .10); --hi: rgba(255, 255, 255, .7);
   --aurora-o: .45;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --paper: #0B0F14; --ink: #E6EDF3; --ink-2: #C9D1D9; --berry: #58A6FF; --berry-2: #79B8FF;
-    --rose: #1F6FEB; --brass: #8B949E; --gold: #30363D; --line: #21262D; --mute: #8B949E; --on-berry: #0B0F14;
-    --card: #161B22; --blob-1: #0C2D6B; --blob-2: #111827; --blob-3: #172554;
+    --paper: #0B0F14; --ink: #E6EDF3; --ink-2: #C9D1D9; --berry: #A78BFA; --berry-2: #C4B5FD;
+    --rose: #6D28D9; --brass: #8B949E; --gold: #30363D; --line: #21262D; --mute: #8B949E; --on-berry: #0B0F14;
+    --card: #161B22; --blob-1: #2E1065; --blob-2: #111827; --blob-3: #3B0764;
     --shadow: rgba(0, 0, 0, .5); --rim: rgba(240, 246, 252, .10); --hi: rgba(240, 246, 252, .05);
     --aurora-o: .35;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --paper: #0B0F14; --ink: #E6EDF3; --ink-2: #C9D1D9; --berry: #58A6FF; --berry-2: #79B8FF;
-  --rose: #1F6FEB; --brass: #8B949E; --gold: #30363D; --line: #21262D; --mute: #8B949E; --on-berry: #0B0F14;
-  --card: #161B22; --blob-1: #0C2D6B; --blob-2: #111827; --blob-3: #172554;
+  --paper: #0B0F14; --ink: #E6EDF3; --ink-2: #C9D1D9; --berry: #A78BFA; --berry-2: #C4B5FD;
+  --rose: #6D28D9; --brass: #8B949E; --gold: #30363D; --line: #21262D; --mute: #8B949E; --on-berry: #0B0F14;
+  --card: #161B22; --blob-1: #2E1065; --blob-2: #111827; --blob-3: #3B0764;
   --shadow: rgba(0, 0, 0, .5); --rim: rgba(240, 246, 252, .10); --hi: rgba(240, 246, 252, .05);
   --aurora-o: .35;
   color-scheme: dark;
