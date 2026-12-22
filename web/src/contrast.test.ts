@@ -11,7 +11,7 @@ const ratio = (a: string, b: string) => {
   return (hi! + 0.05) / (lo! + 0.05);
 };
 
-const light = { paper: '#F8FAFC', ink: '#0F172A', ink2: '#334155', berry: '#5B21B6', berry2: '#4C1D95', mute: '#475569', onBerry: '#FFFFFF', card: '#FFFFFF' };
+const light = { paper: '#F8FAFC', ink: '#0F172A', ink2: '#334155', berry: '#221226', berry2: '#150A18', mute: '#475569', onBerry: '#FFFFFF', card: '#FFFFFF' };
 const dark = { paper: '#0B0F14', ink: '#E6EDF3', ink2: '#C9D1D9', berry: '#A78BFA', berry2: '#C4B5FD', mute: '#8B949E', onBerry: '#0B0F14', card: '#161B22' };
 
 describe.each([['light', light], ['dark', dark]] as const)('%s theme contrast (WCAG AA, 4.5:1)', (_name, t) => {

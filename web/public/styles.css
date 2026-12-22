@@ -5,7 +5,7 @@
 @property --spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 
 :root {
-  --paper: #F8FAFC; --ink: #0F172A; --ink-2: #334155; --berry: #5B21B6; --berry-2: #4C1D95;
+  --paper: #F8FAFC; --ink: #0F172A; --ink-2: #334155; --berry: #221226; --berry-2: #150A18;
   --rose: #C4B5FD; --brass: #64748B; --gold: #CBD5E1; --line: #E2E8F0; --mute: #475569; --on-berry: #FFFFFF;
   --card: #FFFFFF; --blob-1: #EDE9FE; --blob-2: #E2E8F0; --blob-3: #F3E8FF;
   --shadow: rgba(15, 23, 42, .10); --rim: rgba(15, 23, 42, .10); --hi: rgba(255, 255, 255, .7);
