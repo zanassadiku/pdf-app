@@ -2,6 +2,14 @@ import { h } from './dom';
 import { hashFor, type Route } from './router';
 import type { ToolsCatalog } from './tools-types';
 
+const FORMATS = ['PDF', 'DOCX', 'JPG', 'PNG', 'MP3', 'MP4', 'XLSX', 'CSV', 'EPUB', 'TXT', 'HTML', 'WEBP'];
+/** Decorative marquee of format chips; the list is doubled so the loop is seamless. */
+const rail = (dir: 'l' | 'r') =>
+  h('div', { class: `flow-rail ${dir}` },
+    h('div', { class: 'flow-track' }, ...[...FORMATS, ...FORMATS].map(f => h('span', { class: 'fchip' }, f))));
+const flow = () =>
+  h('div', { class: 'flow', 'aria-hidden': 'true' }, rail('l'), h('span', { class: 'flow-mid' }, '→'), rail('r'));
+
 const card = (route: Route, title: string, blurb: string, i: number) => {
   const a = h('a', { class: 'tcard', href: hashFor(route) }, h('span', { class: 'tt' }, title), h('span', { class: 'tb' }, blurb));
   a.style.setProperty('--i', String(i));
@@ -19,7 +27,8 @@ export function renderHome(
   root.append(
     h('section', { class: 'hero' },
       h('h1', { class: 'headline' }, 'Every PDF tool, ', h('em', {}, 'beautifully'), ' simple.'),
-      h('p', { class: 'sub' }, 'Merge, split, compress, convert and more. Free, no account, and gone from the server within the hour.')),
+      h('p', { class: 'sub' }, 'Merge, split, compress, convert and more. Free, no account, and gone from the server within the hour.'),
+      flow()),
     section('Convert', [card({ name: 'convert' }, 'Convert', 'Turn any file into another format.', 0)]),
   );
   if (state === 'loading') {

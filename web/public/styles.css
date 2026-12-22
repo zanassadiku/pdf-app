@@ -113,6 +113,21 @@ main { flex: 1; padding-block: 1.5rem 2.5rem; }
 }
 .sub { max-width: 34rem; margin: 1.2rem auto 0; color: var(--ink-2); font-size: clamp(1rem, 2.4vw, 1.12rem); animation: rise .9s var(--ease) .26s backwards; }
 
+/* ---------- Home: format flow ---------- */
+.flow { position: relative; margin: 2rem auto 0; max-width: 54rem; display: grid; gap: .55rem; animation: rise .9s var(--ease) .38s backwards;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+.flow-rail { overflow: hidden; }
+.flow-track { display: flex; gap: .6rem; width: max-content; animation: flow-l 38s linear infinite; }
+.flow-rail.r .flow-track { animation-name: flow-r; }
+.fchip { padding: .38rem .9rem; border-radius: 999px; font-size: .8rem; font-weight: 600; letter-spacing: .08em; color: var(--berry);
+  border: 1px solid var(--rim); background: color-mix(in srgb, var(--card) 60%, transparent); }
+.flow-mid { justify-self: center; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 50%; color: #fff; font-size: 1.15rem;
+  background: var(--grad); box-shadow: 0 8px 24px -8px var(--berry); animation: flow-pulse 2.6s ease-in-out infinite; }
+@keyframes flow-l { to { transform: translateX(-50%); } }
+@keyframes flow-r { from { transform: translateX(-50%); } to { transform: translateX(0); } }
+@keyframes flow-pulse { 50% { transform: scale(1.12); box-shadow: 0 10px 32px -6px var(--berry); } }
+@media (prefers-reduced-motion: reduce) { .flow, .flow-track, .flow-mid { animation: none; } .flow-rail { overflow-x: auto; } }
+
 /* ---------- Glass surfaces ---------- */
 .drop, .panel, .row {
   background-color: var(--card);
