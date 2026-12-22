@@ -8,6 +8,7 @@ import hmac
 import re
 import secrets
 import sqlite3
+import threading
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -62,7 +63,25 @@ def _b64(data: bytes) -> str:
     return base64.b64encode(data).decode("ascii")
 
 
+class Busy(Exception):
+    """Too many password hashes are running at once; the caller should answer 429."""
+
+
+# Each scrypt (n=2**15, r=8) needs ~32 MiB and releases the GIL, so unbounded threads could exhaust the api's memory.
+SCRYPT_SLOTS = threading.BoundedSemaphore(2)
+SCRYPT_WAIT_SECONDS = 10.0
+
+
 def _scrypt(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
+    if not SCRYPT_SLOTS.acquire(timeout=SCRYPT_WAIT_SECONDS):
+        raise Busy()
+    try:
+        return _scrypt_raw(password, salt, n, r, p)
+    finally:
+        SCRYPT_SLOTS.release()
+
+
+def _scrypt_raw(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
     return hashlib.scrypt(password.encode("utf-8"), salt=salt, n=n, r=r, p=p, maxmem=256 * n * r + 1024 * 1024, dklen=_KEY_LEN)
 
 

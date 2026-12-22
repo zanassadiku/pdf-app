@@ -1,6 +1,7 @@
 import { ApiError } from './api';
 import type { HistoryJob, Me } from './auth';
 import { h } from './dom';
+import { takeReturn } from './returnTo';
 
 export interface AuthPageDeps {
   api: {
@@ -24,6 +25,12 @@ function field(label: string, type: string, autocomplete: string, extra: Record<
   return { input, row: h('div', { class: 'opt' }, h('label', { for: id }, label), input) };
 }
 
+/** Show an error and move focus to it, so keyboard and screen-reader users land on the message. */
+function showError(el: HTMLElement, msg: string) {
+  el.textContent = msg;
+  el.focus();
+}
+
 function busy(btn: HTMLButtonElement, on: boolean, idle: string, working: string) {
   btn.disabled = on;
   btn.textContent = on ? working : idle;
@@ -33,7 +40,7 @@ export function renderAuthPage(mode: 'login' | 'signup', d: AuthPageDeps): HTMLE
   const signup = mode === 'signup';
   const email = field('Email', 'email', 'email', { inputmode: 'email', autocapitalize: 'none', spellcheck: 'false' });
   const pw = field('Password', 'password', signup ? 'new-password' : 'current-password', signup ? { minlength: 8, maxlength: 128 } : {});
-  const alert = h('p', { class: 'form-err', role: 'alert' });
+  const alert = h('p', { class: 'form-err', role: 'alert', tabindex: '-1' });
   const idle = signup ? 'Create account' : 'Log in';
   const btn = h('button', { class: 'btn', type: 'submit' }, idle);
   const form = h('form', { class: 'authform', novalidate: true }, email.row, pw.row,
@@ -44,12 +51,12 @@ export function renderAuthPage(mode: 'login' | 'signup', d: AuthPageDeps): HTMLE
     const em = email.input.value.trim();
     const pass = pw.input.value;
     alert.textContent = '';
-    if (!em || !pass) { alert.textContent = 'Enter your email and password.'; return; }
-    if (signup && (pass.length < 8 || pass.length > 128)) { alert.textContent = 'Use a password of 8 to 128 characters.'; return; }
+    if (!em || !pass) { showError(alert, 'Enter your email and password.'); return; }
+    if (signup && (pass.length < 8 || pass.length > 128)) { showError(alert, 'Use a password of 8 to 128 characters.'); return; }
     busy(btn, true, idle, signup ? 'Creating…' : 'Logging in…');
     (signup ? d.api.signup(em, pass) : d.api.login(em, pass)).then(
-      () => d.finish('#/'),
-      err => { alert.textContent = errText(err); busy(btn, false, idle, ''); },
+      () => d.finish(takeReturn()),
+      err => { busy(btn, false, idle, ''); showError(alert, errText(err)); },
     );
   });
   return h('section', { class: 'tpage authpage' },
@@ -87,18 +94,18 @@ export function renderAccountPage(d: AuthPageDeps): HTMLElement {
   }, err => { status.textContent = errText(err); });
 
   const logoutBtn = h('button', { class: 'btn ghost', type: 'button' }, 'Log out');
-  logoutBtn.addEventListener('click', () => { d.api.logout().finally(() => d.finish('#/')); });
+  logoutBtn.addEventListener('click', () => { d.api.logout().catch(() => undefined).finally(() => d.finish('#/')); });
 
   const delPw = field('Your password', 'password', 'current-password');
-  const delErr = h('p', { class: 'form-err', role: 'alert' });
+  const delErr = h('p', { class: 'form-err', role: 'alert', tabindex: '-1' });
   const delBtn = h('button', { class: 'btn ghost', type: 'submit' }, 'Delete my account');
   const delForm = h('form', { class: 'authform' }, h('p', { class: 'note' }, 'This removes your login and history. It cannot be undone.'), delPw.row, delErr, delBtn);
   delForm.addEventListener('submit', e => {
     e.preventDefault();
     delErr.textContent = '';
-    if (!delPw.input.value) { delErr.textContent = 'Enter your password to confirm.'; return; }
+    if (!delPw.input.value) { showError(delErr, 'Enter your password to confirm.'); return; }
     delBtn.disabled = true;
-    d.api.deleteAccount(delPw.input.value).then(() => d.finish('#/'), err => { delErr.textContent = errText(err); delBtn.disabled = false; });
+    d.api.deleteAccount(delPw.input.value).then(() => d.finish('#/'), err => { delBtn.disabled = false; showError(delErr, errText(err)); });
   });
 
   return h('section', { class: 'tpage authpage' },

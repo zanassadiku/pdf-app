@@ -122,8 +122,8 @@ def run_tool(
             log.exception("could not enqueue job %s", job_id)
             raise HTTPException(status_code=503, detail="Conversion service is busy. Please try again.") from None
         if user is not None:
-            name = _display_name(files[0].filename) + (f" +{len(files) - 1} more" if len(files) > 1 else "")
-            remember(settings, user, job_id, name, tool.title, limits.ttl_seconds)
+            more = f" +{len(files) - 1} more" if len(files) > 1 else ""
+            remember(settings, user, job_id, _display_name(files[0].filename), tool.title, limits.ttl_seconds, more)
     except BaseException:
         try:
             r.delete(f"job:{job_id}")  # the record may hold a password: remove it on any failure

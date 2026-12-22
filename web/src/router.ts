@@ -7,7 +7,7 @@ const PAGES: Record<string, Route> = { '#/convert': { name: 'convert' }, '#/logi
 
 export function parseHash(hash: string): Route {
   if (hash === '' || hash === '#' || hash === '#/') return { name: 'home' };
-  const page = Object.hasOwn(PAGES, hash) ? PAGES[hash] : undefined;
+  const page = Object.prototype.hasOwnProperty.call(PAGES, hash) ? PAGES[hash] : undefined;
   if (page) return page;
   const m = TOOL.exec(hash);
   return m ? { name: 'tool', id: m[1]! } : { name: 'notfound' };

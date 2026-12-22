@@ -23,7 +23,7 @@ const fill = (root: HTMLElement, email: string, pw: string) => {
   (root.querySelector('input[type="password"]') as HTMLInputElement).value = pw;
 };
 const submit = (root: HTMLElement) => root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
-beforeEach(() => document.body.replaceChildren());
+beforeEach(() => { document.body.replaceChildren(); sessionStorage.clear(); });
 
 describe('login page', () => {
   it('has labelled fields, the right autocomplete values and a link to signup', () => {
@@ -43,6 +43,38 @@ describe('login page', () => {
     await flush();
     expect(d.api.login).toHaveBeenCalledWith('a@b.co', 'secret123');
     expect(d.finish).toHaveBeenCalledWith('#/');
+  });
+
+  it('returns to the remembered app page after login, and never to an arbitrary hash', async () => {
+    sessionStorage.setItem('cv_return', '#/account');
+    const d = deps();
+    const root = renderAuthPage('login', d);
+    fill(root, 'a@b.co', 'secret123');
+    submit(root);
+    await flush();
+    expect(d.finish).toHaveBeenCalledWith('#/account');
+    for (const evil of ['//evil.example', 'https://evil.example', 'javascript:alert(1)', '#/login', '#/nope', '#/t/a b']) {
+      sessionStorage.setItem('cv_return', evil);
+      const d2 = deps();
+      const r2 = renderAuthPage('login', d2);
+      fill(r2, 'a@b.co', 'secret123');
+      submit(r2);
+      await flush();
+      expect(d2.finish).toHaveBeenCalledWith('#/');
+    }
+  });
+
+  it('moves focus to the alert on a form error', async () => {
+    const d = deps({ login: vi.fn(async () => { throw new ApiError(401, 'Wrong email or password.'); }) });
+    const root = renderAuthPage('login', d);
+    document.body.append(root);
+    submit(root);
+    expect(document.activeElement).toBe(root.querySelector('[role="alert"]'));
+    document.activeElement && (document.activeElement as HTMLElement).blur();
+    fill(root, 'a@b.co', 'secret123');
+    submit(root);
+    await flush();
+    expect(document.activeElement).toBe(root.querySelector('[role="alert"]'));
   });
 
   it('shows the server error in an alert, keeps the user on the page and re-enables the button', async () => {
@@ -128,6 +160,15 @@ describe('account page', () => {
     (Array.from(root.querySelectorAll('button')).find(b => b.textContent === 'Log out') as HTMLButtonElement).click();
     await flush();
     expect(d.api.logout).toHaveBeenCalled();
+    expect(d.finish).toHaveBeenCalledWith('#/');
+  });
+
+  it('still finishes the logout when the server call fails, without an unhandled rejection', async () => {
+    const d = deps({ logout: vi.fn(async () => { throw new Error('offline'); }) }, meIn);
+    const root = renderAccountPage(d);
+    await flush();
+    (Array.from(root.querySelectorAll('button')).find(b => b.textContent === 'Log out') as HTMLButtonElement).click();
+    await flush();
     expect(d.finish).toHaveBeenCalledWith('#/');
   });
 

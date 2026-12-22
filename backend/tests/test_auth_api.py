@@ -132,3 +132,38 @@ def test_delete_account_needs_the_password_and_removes_everything(client, settin
 
 def test_delete_account_requires_login(client):
     assert client.request("DELETE", "/api/auth/account", json={"password": PW}, headers=OK).status_code == 401
+
+
+def test_login_with_a_cookie_invalidates_the_old_session(client, settings):
+    signup(client)
+    old = client.cookies.get("cv_session")
+    assert accounts.user_for_token(settings.accounts_db_path, old) is not None
+    res = client.post("/api/auth/login", json={"email": EMAIL, "password": PW}, headers=OK)
+    assert res.status_code == 200
+    assert accounts.user_for_token(settings.accounts_db_path, old) is None
+    assert accounts.user_for_token(settings.accounts_db_path, client.cookies.get("cv_session")) is not None
+
+
+def test_signup_with_a_cookie_invalidates_the_old_session(client, settings):
+    signup(client)
+    old = client.cookies.get("cv_session")
+    res = client.post("/api/auth/signup", json={"email": "other@example.com", "password": PW}, headers=OK)
+    assert res.status_code == 201
+    assert accounts.user_for_token(settings.accounts_db_path, old) is None
+
+
+def test_login_answers_429_instead_of_hanging_when_hashing_is_saturated(client, monkeypatch):
+    signup(client)
+    client.cookies.clear()
+    monkeypatch.setattr(accounts, "SCRYPT_WAIT_SECONDS", 0.05)
+    held = [accounts.SCRYPT_SLOTS.acquire() for _ in range(2)]
+    try:
+        res = client.post("/api/auth/login", json={"email": EMAIL, "password": PW})
+        assert res.status_code == 429 and res.json()["detail"] == "Too many attempts. Try again later."
+        assert client.post("/api/auth/signup", json={"email": "n@example.com", "password": PW}).status_code == 429
+        res = client.post("/api/auth/login", json={"email": "nobody@example.com", "password": PW})  # dummy-hash path
+        assert res.status_code == 429
+    finally:
+        for _ in held:
+            accounts.SCRYPT_SLOTS.release()
+    assert client.post("/api/auth/login", json={"email": EMAIL, "password": PW}).status_code == 200

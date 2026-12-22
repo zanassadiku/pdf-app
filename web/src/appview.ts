@@ -2,6 +2,7 @@ import { renderAccountPage, renderAuthPage, type AuthPageDeps } from './authPage
 import { h } from './dom';
 import { focusHeading, focusNeedsRestore } from './focus';
 import { renderHome } from './home';
+import { rememberReturn } from './returnTo';
 import { hashFor, type Route } from './router';
 import type { ToolsCatalog } from './tools-types';
 import { createToolController } from './toolController';
@@ -56,7 +57,7 @@ export function createAppView(d: AppViewDeps) {
       appView.append(renderAuthPage(route.name, d.auth));
       doc.title = `${route.name === 'login' ? 'Log in' : 'Create account'} · Convertly`;
     } else if (route.name === 'account') {
-      if (!d.auth.me.user) { doc.defaultView!.location.hash = '#/login'; return; }
+      if (!d.auth.me.user) { rememberReturn('#/account'); doc.defaultView!.location.hash = '#/login'; return; }
       appView.append(renderAccountPage(d.auth));
       doc.title = 'My account · Convertly';
     } else if (route.name === 'notfound') {

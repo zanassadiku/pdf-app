@@ -146,5 +146,6 @@ describe('account routes', () => {
     const v = setup(); go(v, { name: 'account' });
     expect(window.location.hash).toBe('#/login');
     expect(h1()).toBeNull();
+    expect(sessionStorage.getItem('cv_return')).toBe('#/account');
   });
 });

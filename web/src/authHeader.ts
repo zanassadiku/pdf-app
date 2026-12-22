@@ -1,11 +1,12 @@
 import type { Me } from './auth';
 import { h } from './dom';
+import { rememberReturn } from './returnTo';
 
 /** Header control: a Log in link, or the user's email with a small menu. Returns a cleanup function. */
 export function renderAccountControl(host: HTMLElement, me: Me, onLogout: () => void): () => void {
   host.replaceChildren();
   if (!me.user) {
-    host.append(h('a', { class: 'btn ghost sm', href: '#/login' }, 'Log in'));
+    host.append(h('a', { class: 'btn ghost sm', href: '#/login', onclick: () => rememberReturn(window.location.hash) }, 'Log in'));
     return () => host.replaceChildren();
   }
   const menu = h('div', { class: 'acct-menu', id: 'acct-menu', hidden: true },

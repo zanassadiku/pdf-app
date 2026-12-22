@@ -88,7 +88,7 @@ let router: ReturnType<typeof createRouter> | undefined;
 void (async () => {
   const me = await fetchMe().catch(() => ANON_ME);
   try {
-    renderAccountControl($('acct'), me, () => { void logout().finally(() => { window.location.hash = '#/'; window.location.reload(); }); });
+    renderAccountControl($('acct'), me, () => { void logout().catch(() => undefined).finally(() => { window.location.hash = '#/'; window.location.reload(); }); });
   } catch { /* the account control must never stop the app from starting */ }
 
   // ---- Routing: home grid, the converter, tool pages ----

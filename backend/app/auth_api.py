@@ -66,6 +66,12 @@ def _record_failure(r: Redis, settings: Settings, email: str) -> None:
 
 
 def _start_session(response: Response, request: Request, settings: Settings, user: accounts.User) -> None:
+    old = request.cookies.get(COOKIE)
+    if old:  # logging in again must not leave the previous session valid
+        try:
+            accounts.delete_session(settings.accounts_db_path, old)
+        except sqlite3.Error:
+            log.warning("could not delete a session row")
     ttl = settings.session_days * 86400
     token = accounts.create_session(settings.accounts_db_path, user.id, ttl)
     response.set_cookie(COOKIE, token, max_age=ttl, httponly=True, samesite="lax", secure=_secure(request, settings), path="/")
@@ -86,7 +92,11 @@ def signup(
         raise HTTPException(status_code=422, detail="Enter a valid email address.")
     if not accounts.password_ok(body.password):
         raise HTTPException(status_code=422, detail="Use a password of 8 to 128 characters.")
-    user = accounts.create_user(settings.accounts_db_path, email, accounts.hash_password(body.password))
+    try:
+        pw_hash = accounts.hash_password(body.password)
+    except accounts.Busy:
+        raise HTTPException(status_code=429, detail=TOO_MANY) from None
+    user = accounts.create_user(settings.accounts_db_path, email, pw_hash)
     if user is None:
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
     _start_session(response, request, settings, user)
@@ -101,7 +111,10 @@ def login(
     email = accounts.normalize_email(body.email) or body.email.strip().lower()[:254]
     _guard(request, r, settings, email)
     user = accounts.get_user_by_email(settings.accounts_db_path, email)
-    good = accounts.verify_password(body.password, user.password_hash if user else accounts.dummy_hash())
+    try:
+        good = accounts.verify_password(body.password, user.password_hash if user else accounts.dummy_hash())
+    except accounts.Busy:
+        raise HTTPException(status_code=429, detail=TOO_MANY) from None
     if user is None or not good:
         _record_failure(r, settings, email)
         raise HTTPException(status_code=401, detail=BAD_LOGIN)
@@ -137,7 +150,11 @@ def delete_account(
     if user is None:
         raise HTTPException(status_code=401, detail="Please log in first.")
     _guard(request, r, settings, user.email)
-    if not accounts.verify_password(body.password, user.password_hash):
+    try:
+        good = accounts.verify_password(body.password, user.password_hash)
+    except accounts.Busy:
+        raise HTTPException(status_code=429, detail=TOO_MANY) from None
+    if not good:
         _record_failure(r, settings, user.email)
         raise HTTPException(status_code=401, detail=BAD_LOGIN)
     accounts.delete_user(settings.accounts_db_path, user.id)

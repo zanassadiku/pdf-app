@@ -82,12 +82,14 @@ def _ext(filename: str) -> str:
     return "." + ext if re.fullmatch(r"[A-Za-z0-9]{1,10}", ext) else ""
 
 
-def remember(settings: Settings, user, job_id: str, filename: str, kind: str, ttl: int) -> None:
-    """History is a convenience: a database problem must never fail a conversion."""
+def remember(settings: Settings, user, job_id: str, filename: str, kind: str, ttl: int, suffix: str = "") -> None:
+    """History is a convenience: a database problem must never fail a conversion.
+
+    `suffix` (e.g. " +2 more") is appended after the filename is sanitised, so it survives."""
     now = time.time()
     try:
         accounts.add_history(
-            settings.accounts_db_path, user.id, job_id, jobs.safe_stem(filename) + _ext(filename), kind, now, now + ttl
+            settings.accounts_db_path, user.id, job_id, jobs.safe_stem(filename) + _ext(filename) + suffix, kind, now, now + ttl
         )
     except Exception:  # noqa: BLE001
         log.warning("could not record job history")

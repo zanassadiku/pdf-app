@@ -93,3 +93,14 @@ def test_tools_report_the_callers_cap_and_record_history(client, settings, redis
     assert (settings.data_dir / job_id / ".keep_until").exists()
     row = accounts.list_history(settings.accounts_db_path, 1)[0]
     assert row["kind"] == "Rotate PDF"
+
+
+def test_multi_file_history_name_keeps_its_suffix(client, settings, tmp_path):
+    from tests.pdf_helpers import make_pdf
+
+    login(client)
+    pdf = make_pdf(tmp_path / "a.pdf", 2).read_bytes()
+    files = [("files", ("a.pdf", pdf, "application/pdf")), ("files", ("b.pdf", pdf, "application/pdf"))]
+    res = client.post("/api/tools/merge", files=files, data={"options": "{}"})
+    assert res.status_code == 202, res.text
+    assert accounts.list_history(settings.accounts_db_path, 1)[0]["name"] == "a.pdf +1 more"
