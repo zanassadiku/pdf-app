@@ -757,3 +757,22 @@ a.tcard:active { transform: translateY(0) scale(.98); transition-duration: .12s;
 .acct-menu a, .acct-menu button { display: block; width: 100%; padding: .6rem .8rem; border: 0; border-radius: .7rem; background: none; font: inherit; font-size: .88rem; text-align: left; color: var(--ink); text-decoration: none; cursor: pointer; }
 .acct-menu a:hover, .acct-menu button:hover, .acct-menu a:focus-visible, .acct-menu button:focus-visible { background: color-mix(in srgb, var(--berry) 12%, transparent); color: var(--berry); }
 @media (prefers-reduced-motion: reduce) { .acct-menu { animation: none; } }
+
+/* ---------- Account pages ---------- */
+.authpage { max-width: 34rem; margin-inline: auto; }
+.authcard { display: grid; gap: 1rem; }
+.authform { display: grid; gap: .9rem; }
+.authform .opt input { width: 100%; }
+.form-err { margin: 0; min-height: 1.2em; color: var(--berry); font-size: .88rem; font-weight: 600; }
+.authpage .note { margin: 0; font-size: .85rem; color: var(--ink-2); }
+.authpage .switch { margin: 0; font-size: .9rem; }
+.subhead { margin: 2rem 0 .6rem; font-family: var(--display); font-size: 1.3rem; }
+.hist { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.hist-row { display: grid; grid-template-columns: 1fr auto auto; gap: .3rem .9rem; align-items: center; padding: .8rem 1rem; border-radius: 1rem; border: 1px solid var(--rim); background: color-mix(in srgb, var(--card) 70%, transparent); }
+.hist-name { font-weight: 650; overflow-wrap: anywhere; }
+.hist-kind, .hist-when, .hist-status { font-size: .8rem; color: var(--ink-2); }
+.hist-status.s-done { color: var(--berry); font-weight: 650; }
+.hist-row .btn { grid-row: span 2; }
+.danger { margin-top: 2rem; }
+.danger summary { cursor: pointer; font-weight: 600; color: var(--ink-2); min-height: 44px; display: flex; align-items: center; }
+@media (max-width: 560px) { .hist-row { grid-template-columns: 1fr; } .hist-row .btn { grid-row: auto; } }

@@ -1,0 +1,156 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from './api';
+import { ANON_ME, type HistoryJob } from './auth';
+import { renderAccountPage, renderAuthPage, type AuthPageDeps } from './authPages';
+
+const flush = () => new Promise(r => setTimeout(r, 0));
+const meIn = { user: { id: 1, email: 'zana@example.com' }, limits: { max_upload_mb: 400, retention_hours: 24, rate_per_minute: 60 } };
+const job = (over: Partial<HistoryJob> = {}): HistoryJob => ({ id: 'a'.repeat(32), name: 'a.csv', kind: 'CSV to JSON', status: 'done', created_at: 1_700_000_000, expires_at: 1_700_086_400, ...over });
+
+function deps(over: Partial<AuthPageDeps['api']> = {}, me = ANON_ME): AuthPageDeps {
+  return {
+    me,
+    finish: vi.fn(),
+    api: {
+      login: vi.fn(async () => ({})), signup: vi.fn(async () => ({})), logout: vi.fn(async () => undefined),
+      deleteAccount: vi.fn(async () => undefined), fetchHistory: vi.fn(async () => [job()]), deleteJob: vi.fn(async () => undefined), ...over,
+    },
+  };
+}
+const fill = (root: HTMLElement, email: string, pw: string) => {
+  (root.querySelector('input[type="email"]') as HTMLInputElement).value = email;
+  (root.querySelector('input[type="password"]') as HTMLInputElement).value = pw;
+};
+const submit = (root: HTMLElement) => root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+beforeEach(() => document.body.replaceChildren());
+
+describe('login page', () => {
+  it('has labelled fields, the right autocomplete values and a link to signup', () => {
+    const root = renderAuthPage('login', deps());
+    expect(root.querySelector('h1')!.textContent).toBe('Log in');
+    expect(root.querySelector('input[type="email"]')!.getAttribute('autocomplete')).toBe('email');
+    expect(root.querySelector('input[type="password"]')!.getAttribute('autocomplete')).toBe('current-password');
+    expect(root.querySelectorAll('label').length).toBe(2);
+    expect(root.querySelector('a[href="#/signup"]')).not.toBeNull();
+  });
+
+  it('logs in and finishes on the home page', async () => {
+    const d = deps();
+    const root = renderAuthPage('login', d);
+    fill(root, 'a@b.co', 'secret123');
+    submit(root);
+    await flush();
+    expect(d.api.login).toHaveBeenCalledWith('a@b.co', 'secret123');
+    expect(d.finish).toHaveBeenCalledWith('#/');
+  });
+
+  it('shows the server error in an alert, keeps the user on the page and re-enables the button', async () => {
+    const d = deps({ login: vi.fn(async () => { throw new ApiError(401, 'Wrong email or password.'); }) });
+    const root = renderAuthPage('login', d);
+    fill(root, 'a@b.co', 'secret123');
+    submit(root);
+    await flush();
+    expect(root.querySelector('[role="alert"]')!.textContent).toBe('Wrong email or password.');
+    expect(d.finish).not.toHaveBeenCalled();
+    expect((root.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('does not call the server for an empty form', async () => {
+    const d = deps();
+    const root = renderAuthPage('login', d);
+    submit(root);
+    await flush();
+    expect(d.api.login).not.toHaveBeenCalled();
+    expect(root.querySelector('[role="alert"]')!.textContent).not.toBe('');
+  });
+});
+
+describe('signup page', () => {
+  it('warns that there is no password reset, uses new-password and rejects a short password locally', async () => {
+    const d = deps();
+    const root = renderAuthPage('signup', d);
+    expect(root.textContent).toContain('no password reset');
+    expect(root.querySelector('input[type="password"]')!.getAttribute('autocomplete')).toBe('new-password');
+    fill(root, 'a@b.co', 'short');
+    submit(root);
+    await flush();
+    expect(d.api.signup).not.toHaveBeenCalled();
+    expect(root.querySelector('[role="alert"]')!.textContent).toContain('8');
+  });
+
+  it('signs up and finishes', async () => {
+    const d = deps();
+    const root = renderAuthPage('signup', d);
+    fill(root, 'a@b.co', 'longenough1');
+    submit(root);
+    await flush();
+    expect(d.api.signup).toHaveBeenCalledWith('a@b.co', 'longenough1');
+    expect(d.finish).toHaveBeenCalledWith('#/');
+  });
+});
+
+describe('account page', () => {
+  it('shows the limits and the history with a Download link only for finished jobs', async () => {
+    const d = deps({ fetchHistory: vi.fn(async () => [job(), job({ id: 'b'.repeat(32), name: 'b.csv', status: 'processing' }), job({ id: 'c'.repeat(32), name: 'c.csv', status: 'expired' })]) }, meIn);
+    const root = renderAccountPage(d);
+    await flush();
+    expect(root.textContent).toContain('zana@example.com');
+    expect(root.textContent).toContain('400 MB');
+    expect(root.textContent).toContain('24 hours');
+    const rows = root.querySelectorAll('li.hist-row');
+    expect(rows.length).toBe(3);
+    expect(rows[0]!.querySelector('a[href="/api/jobs/' + 'a'.repeat(32) + '/download"]')).not.toBeNull();
+    expect(rows[1]!.querySelector('a')).toBeNull();
+    expect(rows[2]!.querySelector('a')).toBeNull();
+  });
+
+  it('shows an empty state', async () => {
+    const root = renderAccountPage(deps({ fetchHistory: vi.fn(async () => []) }, meIn));
+    await flush();
+    expect(root.textContent).toContain('No conversions yet');
+  });
+
+  it('deletes a job and removes its row', async () => {
+    const d = deps({}, meIn);
+    const root = renderAccountPage(d);
+    await flush();
+    (root.querySelector('li.hist-row button') as HTMLButtonElement).click();
+    await flush();
+    expect(d.api.deleteJob).toHaveBeenCalledWith('a'.repeat(32));
+    expect(root.querySelectorAll('li.hist-row').length).toBe(0);
+  });
+
+  it('logs out and finishes on the home page', async () => {
+    const d = deps({}, meIn);
+    const root = renderAccountPage(d);
+    await flush();
+    (Array.from(root.querySelectorAll('button')).find(b => b.textContent === 'Log out') as HTMLButtonElement).click();
+    await flush();
+    expect(d.api.logout).toHaveBeenCalled();
+    expect(d.finish).toHaveBeenCalledWith('#/');
+  });
+
+  it('deleting the account needs the password and then finishes', async () => {
+    const d = deps({}, meIn);
+    const root = renderAccountPage(d);
+    await flush();
+    const pw = root.querySelector('details input[type="password"]') as HTMLInputElement;
+    pw.value = 'secret123';
+    (root.querySelector('details form') as HTMLFormElement).dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    await flush();
+    expect(d.api.deleteAccount).toHaveBeenCalledWith('secret123');
+    expect(d.finish).toHaveBeenCalledWith('#/');
+  });
+
+  it('shows a wrong-password error for the delete and does not finish', async () => {
+    const d = deps({ deleteAccount: vi.fn(async () => { throw new ApiError(401, 'Wrong email or password.'); }) }, meIn);
+    const root = renderAccountPage(d);
+    await flush();
+    (root.querySelector('details input[type="password"]') as HTMLInputElement).value = 'x'.repeat(8);
+    (root.querySelector('details form') as HTMLFormElement).dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    await flush();
+    expect(root.querySelector('details [role="alert"]')!.textContent).toBe('Wrong email or password.');
+    expect(d.finish).not.toHaveBeenCalled();
+  });
+});

@@ -1,3 +1,4 @@
+import { renderAccountPage, renderAuthPage, type AuthPageDeps } from './authPages';
 import { h } from './dom';
 import { focusHeading, focusNeedsRestore } from './focus';
 import { renderHome } from './home';
@@ -16,6 +17,7 @@ export interface AppViewDeps {
   fetchTools: () => Promise<ToolsCatalog>;
   toolApi: ToolApi;
   scrollTop: () => void;
+  auth: AuthPageDeps;
 }
 
 // notfound shares '#/' with home in hashFor; give it its own key so home <-> notfound counts as a navigation.
@@ -50,6 +52,13 @@ export function createAppView(d: AppViewDeps) {
       else if (state === 'failed') page.append(h('p', { role: 'status' }, "Couldn't load the PDF tools."), h('button', { class: 'btn ghost', type: 'button', onclick: retry }, 'Try again'));
       else page.append(h('h1', { class: 'headline' }, 'Tool not found'), h('p', { class: 'sub' }, "We don't have a tool by that name."));
       appView.append(page);
+    } else if (route.name === 'login' || route.name === 'signup') {
+      appView.append(renderAuthPage(route.name, d.auth));
+      doc.title = `${route.name === 'login' ? 'Log in' : 'Create account'} · Convertly`;
+    } else if (route.name === 'account') {
+      if (!d.auth.me.user) { doc.defaultView!.location.hash = '#/login'; return; }
+      appView.append(renderAccountPage(d.auth));
+      doc.title = 'My account · Convertly';
     } else if (route.name === 'notfound') {
       appView.append(h('section', { class: 'tpage' }, h('h1', { class: 'headline' }, 'Page not found'), h('p', { class: 'sub' }, "That page doesn't exist."), homeLink()));
     }

@@ -1,0 +1,113 @@
+import { ApiError } from './api';
+import type { HistoryJob, Me } from './auth';
+import { h } from './dom';
+
+export interface AuthPageDeps {
+  api: {
+    login(email: string, password: string): Promise<unknown>;
+    signup(email: string, password: string): Promise<unknown>;
+    logout(): Promise<void>;
+    deleteAccount(password: string): Promise<void>;
+    fetchHistory(): Promise<HistoryJob[]>;
+    deleteJob(id: string): Promise<void>;
+  };
+  me: Me;
+  finish(hash: string): void; // go to this hash and reload the page, so every cached limit refreshes
+}
+
+const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+let uid = 0;
+
+function field(label: string, type: string, autocomplete: string, extra: Record<string, unknown> = {}) {
+  const id = `f${++uid}`;
+  const input = h('input', { id, type, autocomplete, required: true, ...extra });
+  return { input, row: h('div', { class: 'opt' }, h('label', { for: id }, label), input) };
+}
+
+function busy(btn: HTMLButtonElement, on: boolean, idle: string, working: string) {
+  btn.disabled = on;
+  btn.textContent = on ? working : idle;
+}
+
+export function renderAuthPage(mode: 'login' | 'signup', d: AuthPageDeps): HTMLElement {
+  const signup = mode === 'signup';
+  const email = field('Email', 'email', 'email', { inputmode: 'email', autocapitalize: 'none', spellcheck: 'false' });
+  const pw = field('Password', 'password', signup ? 'new-password' : 'current-password', signup ? { minlength: 8, maxlength: 128 } : {});
+  const alert = h('p', { class: 'form-err', role: 'alert' });
+  const idle = signup ? 'Create account' : 'Log in';
+  const btn = h('button', { class: 'btn', type: 'submit' }, idle);
+  const form = h('form', { class: 'authform', novalidate: true }, email.row, pw.row,
+    signup ? h('p', { class: 'note' }, 'There is no password reset. If you forget it, the account cannot be recovered.') : null,
+    alert, btn);
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const em = email.input.value.trim();
+    const pass = pw.input.value;
+    alert.textContent = '';
+    if (!em || !pass) { alert.textContent = 'Enter your email and password.'; return; }
+    if (signup && (pass.length < 8 || pass.length > 128)) { alert.textContent = 'Use a password of 8 to 128 characters.'; return; }
+    busy(btn, true, idle, signup ? 'Creating…' : 'Logging in…');
+    (signup ? d.api.signup(em, pass) : d.api.login(em, pass)).then(
+      () => d.finish('#/'),
+      err => { alert.textContent = errText(err); busy(btn, false, idle, ''); },
+    );
+  });
+  return h('section', { class: 'tpage authpage' },
+    h('a', { class: 'back', href: '#/' }, 'Back to all tools'),
+    h('h1', { class: 'headline' }, signup ? 'Create your account' : 'Log in'),
+    h('p', { class: 'sub' }, signup ? 'Optional. Get a history, bigger files and 24-hour downloads.' : 'Welcome back.'),
+    h('div', { class: 'panel authcard' }, form,
+      h('p', { class: 'switch' }, signup ? 'Already have an account? ' : 'New here? ',
+        h('a', { href: signup ? '#/login' : '#/signup' }, signup ? 'Log in' : 'Create an account'))));
+}
+
+const when = (t: number) => new Date(t * 1000).toLocaleString();
+
+export function renderAccountPage(d: AuthPageDeps): HTMLElement {
+  const { me } = d;
+  const list = h('ul', { class: 'hist' });
+  const status = h('p', { class: 'note', role: 'status' }, 'Loading your conversions…');
+
+  const row = (j: HistoryJob) => {
+    const li = h('li', { class: 'hist-row' });
+    const del = h('button', { class: 'btn ghost sm', type: 'button', 'aria-label': `Delete ${j.name}` }, 'Delete');
+    del.addEventListener('click', () => {
+      del.disabled = true;
+      d.api.deleteJob(j.id).then(() => { li.remove(); if (!list.childElementCount) status.textContent = 'No conversions yet.'; }, err => { del.disabled = false; status.textContent = errText(err); });
+    });
+    li.append(
+      h('span', { class: 'hist-name' }, j.name), h('span', { class: 'hist-kind' }, j.kind),
+      h('span', { class: 'hist-when' }, when(j.created_at)), h('span', { class: `hist-status s-${j.status}` }, j.status),
+      ...(j.status === 'done' ? [h('a', { class: 'btn sm', href: `/api/jobs/${j.id}/download` }, 'Download')] : []), del);
+    return li;
+  };
+  d.api.fetchHistory().then(jobs => {
+    list.replaceChildren(...jobs.map(row));
+    status.textContent = jobs.length ? '' : 'No conversions yet.';
+  }, err => { status.textContent = errText(err); });
+
+  const logoutBtn = h('button', { class: 'btn ghost', type: 'button' }, 'Log out');
+  logoutBtn.addEventListener('click', () => { d.api.logout().finally(() => d.finish('#/')); });
+
+  const delPw = field('Your password', 'password', 'current-password');
+  const delErr = h('p', { class: 'form-err', role: 'alert' });
+  const delBtn = h('button', { class: 'btn ghost', type: 'submit' }, 'Delete my account');
+  const delForm = h('form', { class: 'authform' }, h('p', { class: 'note' }, 'This removes your login and history. It cannot be undone.'), delPw.row, delErr, delBtn);
+  delForm.addEventListener('submit', e => {
+    e.preventDefault();
+    delErr.textContent = '';
+    if (!delPw.input.value) { delErr.textContent = 'Enter your password to confirm.'; return; }
+    delBtn.disabled = true;
+    d.api.deleteAccount(delPw.input.value).then(() => d.finish('#/'), err => { delErr.textContent = errText(err); delBtn.disabled = false; });
+  });
+
+  return h('section', { class: 'tpage authpage' },
+    h('a', { class: 'back', href: '#/' }, 'Back to all tools'),
+    h('h1', { class: 'headline' }, 'My account'),
+    h('p', { class: 'sub' }, me.user?.email ?? ''),
+    h('div', { class: 'panel authcard' },
+      h('p', {}, `Your limits: files up to ${me.limits.max_upload_mb} MB, ${me.limits.rate_per_minute} conversions a minute, downloads kept for ${me.limits.retention_hours} hours.`),
+      logoutBtn),
+    h('h2', { class: 'subhead' }, 'Your conversions'), status, list,
+    h('details', { class: 'danger' }, h('summary', {}, 'Delete account'), delForm));
+}

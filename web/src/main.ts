@@ -8,7 +8,7 @@ import { createAppView } from './appview';
 import { createRouter } from './router';
 import { fetchTools, uploadTool } from './toolsApi';
 import { initHeader } from './header';
-import { ANON_ME, fetchMe, logout } from './auth';
+import { ANON_ME, deleteAccount, deleteJob, fetchHistory, fetchMe, login, logout, signup } from './auth';
 import { renderAccountControl } from './authHeader';
 
 const store = createStore();
@@ -96,6 +96,11 @@ void (async () => {
   const app = createAppView({
     doc: document, appView: $('view-app'), convertView: $('view-convert'), mainEl,
     fetchTools, toolApi: { uploadTool, fetchJob, watchJob }, scrollTop: () => window.scrollTo(0, 0),
+    auth: {
+      me,
+      api: { login, signup, logout, deleteAccount, fetchHistory, deleteJob },
+      finish: (hash: string) => { window.location.hash = hash; window.location.reload(); },
+    },
   });
   router = createRouter(window, app.onRoute);
   initHeader(window);

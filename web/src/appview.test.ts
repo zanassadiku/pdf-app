@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppView } from './appview';
+import { ANON_ME } from './auth';
 import type { Route } from './router';
 import type { ToolApi } from './toolController';
 import type { ToolsCatalog } from './tools-types';
@@ -24,7 +25,8 @@ function setup() {
     uploadTool: vi.fn(() => ({ promise: new Promise<{ job_id: string }>(() => {}), abort: vi.fn() })),
     fetchJob: vi.fn(), watchJob: vi.fn(() => vi.fn()),
   };
-  return createAppView({ doc: document, appView: appEl, convertView: convertEl, mainEl, fetchTools, toolApi, scrollTop: scrollTop as () => void });
+  const auth = { me: ANON_ME, finish: vi.fn(), api: { login: vi.fn(), signup: vi.fn(), logout: vi.fn(), deleteAccount: vi.fn(), fetchHistory: vi.fn(async () => []), deleteJob: vi.fn() } };
+  return createAppView({ doc: document, appView: appEl, convertView: convertEl, mainEl, fetchTools, toolApi, scrollTop: scrollTop as () => void, auth });
 }
 const flush = () => new Promise(r => setTimeout(r, 0));
 const focused = () => document.activeElement;
@@ -126,5 +128,23 @@ describe('appview tool pages', () => {
     Object.defineProperty(paste, 'clipboardData', { value: { files: [new File(['x'], 'b.pdf')] } });
     document.dispatchEvent(paste);
     expect(appEl.querySelector('.tdrop')).toBeNull();
+  });
+});
+
+describe('account routes', () => {
+  it('renders the login page inside the app view', () => {
+    const v = setup(); go(v, { name: 'login' });
+    expect(appEl.hidden).toBe(false);
+    expect(h1()!.textContent).toBe('Log in');
+  });
+  it('renders the signup page', () => {
+    const v = setup(); go(v, { name: 'signup' });
+    expect(h1()!.textContent).toBe('Create your account');
+  });
+  it('redirects the account page to login when logged out', () => {
+    window.location.hash = '#/account';
+    const v = setup(); go(v, { name: 'account' });
+    expect(window.location.hash).toBe('#/login');
+    expect(h1()).toBeNull();
   });
 });
