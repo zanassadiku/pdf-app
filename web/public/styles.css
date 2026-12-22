@@ -781,6 +781,8 @@ a.tcard:active { transform: translateY(0) scale(.98); transition-duration: .12s;
 .hd > * { min-width: 0; }
 .hd .logo, #theme { flex-shrink: 0; }
 .acct { min-width: 0; }
+/* Logged in, the header has one more control: below 960px the tool links would overlap it, so drop them (home lists every tool). */
+@media (max-width: 960px) { .hd:has(.acct-btn) .nav { display: none; } .hd:has(.acct-btn) .acct { margin-left: auto; } }
 @media (max-width: 480px) {
   .hd { gap: .5rem; }
   .acct { margin-right: 0; flex: 0 1 auto; }
