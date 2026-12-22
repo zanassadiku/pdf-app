@@ -8,7 +8,7 @@ const rail = (dir: 'l' | 'r') =>
   h('div', { class: `flow-rail ${dir}` },
     h('div', { class: 'flow-track' }, ...[...FORMATS, ...FORMATS].map(f => h('span', { class: 'fchip' }, f))));
 const flow = () =>
-  h('div', { class: 'flow', 'aria-hidden': 'true' }, rail('l'), h('span', { class: 'flow-mid' }, '→'), rail('r'));
+  h('div', { class: 'flow', 'aria-hidden': 'true' }, rail('l'), rail('r'));
 
 const card = (route: Route, title: string, blurb: string, i: number) => {
   const a = h('a', { class: 'tcard', href: hashFor(route) }, h('span', { class: 'tt' }, title), h('span', { class: 'tb' }, blurb));

@@ -19,7 +19,14 @@
   </div>
   <a class="skip" id="skip" href="#main">Skip to content</a>
   <header class="hd">
-    <a class="logo" id="brand" href="#/" aria-label="Convertly home"><span class="mark" aria-hidden="true"></span><span>Convert<i>ly</i></span></a>
+    <a class="logo" id="brand" href="#/" aria-label="Convertly home"><span>Convert<i>ly</i></span></a>
+    <nav class="nav" aria-label="Popular tools">
+      <a href="#/convert">Convert</a>
+      <a href="#/t/merge">Merge</a>
+      <a href="#/t/split">Split</a>
+      <a href="#/t/compress">Compress</a>
+      <a href="#/t/ocr">OCR</a>
+    </nav>
     <button class="link" id="theme" type="button"></button>
   </header>
   <main id="main" tabindex="-1">
@@ -47,7 +54,36 @@
     <section class="panel" id="panel" hidden></section>
     </div>
   </main>
-  <footer class="foot"><span class="dot" aria-hidden="true"></span>Converted on the server and deleted after one hour. No account.</footer>
+  <footer class="foot">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="logo" href="#/" aria-label="Convertly home"><span>Convert<i>ly</i></span></a>
+        <p>Every file, any format. Free and made with care.</p>
+      </div>
+      <nav class="foot-col" aria-label="Convert">
+        <h2>Convert</h2>
+        <a href="#/convert">Convert any file</a>
+        <a href="#/t/images-to-pdf">Images to PDF</a>
+        <a href="#/t/pdf-to-images">PDF to images</a>
+        <a href="#/t/html-to-pdf">HTML to PDF</a>
+      </nav>
+      <nav class="foot-col" aria-label="Organize">
+        <h2>Organize</h2>
+        <a href="#/t/merge">Merge PDF</a>
+        <a href="#/t/split">Split PDF</a>
+        <a href="#/t/organize">Organize pages</a>
+        <a href="#/t/rotate">Rotate PDF</a>
+      </nav>
+      <nav class="foot-col" aria-label="Optimize">
+        <h2>Optimize</h2>
+        <a href="#/t/compress">Compress PDF</a>
+        <a href="#/t/ocr">OCR</a>
+        <a href="#/t/repair">Repair PDF</a>
+        <a href="#/t/protect">Protect PDF</a>
+      </nav>
+    </div>
+    <p class="foot-base">&copy; 2026 Convertly &middot; Free, no account, files deleted after one hour.</p>
+  </footer>
   <script src="/app.js" defer></script>
 </body>
 </html>

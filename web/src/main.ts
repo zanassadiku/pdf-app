@@ -7,6 +7,7 @@ import { createView } from './ui';
 import { createAppView } from './appview';
 import { createRouter } from './router';
 import { fetchTools, uploadTool } from './toolsApi';
+import { initHeader } from './header';
 
 const store = createStore();
 const ctl = createController(store, { fetchFormats, uploadJob, watchJob });
@@ -85,5 +86,6 @@ const app = createAppView({
   fetchTools, toolApi: { uploadTool, fetchJob, watchJob }, scrollTop: () => window.scrollTo(0, 0),
 });
 const router = createRouter(window, app.onRoute);
+initHeader(window);
 // "Skip to content" must not touch the hash (it is the router's state).
 $('skip').addEventListener('click', e => { e.preventDefault(); mainEl.focus(); });
