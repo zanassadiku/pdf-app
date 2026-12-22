@@ -88,6 +88,25 @@ describe('login page', () => {
     expect((root.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('says when the email has no account, and carries it over to sign-up', async () => {
+    const d = deps({ login: vi.fn(async () => { throw new ApiError(404, "There's no account with this email."); }) });
+    const root = renderAuthPage('login', d);
+    document.body.replaceChildren(root);
+    fill(root, 'new@b.co', 'secret123');
+    submit(root);
+    await flush();
+    const alert = root.querySelector('[role="alert"]')!;
+    expect(alert.querySelector('strong')!.textContent).toBe('No account found');
+    expect(alert.textContent).toContain("There's no account for new@b.co.");
+    expect(document.activeElement).toBe(alert);
+    const create = alert.querySelector('a')!;
+    expect(create.getAttribute('href')).toBe('#/signup');
+    create.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    const signupPage = renderAuthPage('signup', deps());
+    expect((signupPage.querySelector('input[type="email"]') as HTMLInputElement).value).toBe('new@b.co');
+    expect((renderAuthPage('signup', deps()).querySelector('input[type="email"]') as HTMLInputElement).value).toBe(''); // used once
+  });
+
   it('does not call the server for an empty form', async () => {
     const d = deps();
     const root = renderAuthPage('login', d);

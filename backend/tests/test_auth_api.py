@@ -64,13 +64,13 @@ def test_login_logout_roundtrip(client):
     assert client.get("/api/auth/me").json()["user"] is None
 
 
-def test_wrong_password_and_unknown_email_look_identical(client):
+def test_wrong_password_and_unknown_email_get_their_own_messages(client):
     signup(client)
     client.cookies.clear()
     a = client.post("/api/auth/login", json={"email": EMAIL, "password": "nope nope nope"})
     b = client.post("/api/auth/login", json={"email": "ghost@example.com", "password": "nope nope nope"})
-    assert a.status_code == b.status_code == 401
-    assert a.json() == b.json() == {"detail": "Wrong email or password."}
+    assert a.status_code == 401 and a.json() == {"detail": "Wrong email or password."}
+    assert b.status_code == 404 and b.json() == {"detail": "There's no account with this email."}
 
 
 def test_lockout_after_five_failures_even_for_the_right_password(client):
@@ -84,7 +84,7 @@ def test_lockout_after_five_failures_even_for_the_right_password(client):
 
 def test_unknown_emails_lock_the_same_way(client):
     for _ in range(5):
-        assert client.post("/api/auth/login", json={"email": "ghost@example.com", "password": "bad bad bad"}).status_code == 401
+        assert client.post("/api/auth/login", json={"email": "ghost@example.com", "password": "bad bad bad"}).status_code == 404
     assert client.post("/api/auth/login", json={"email": "ghost@example.com", "password": "bad bad bad"}).status_code == 429
 
 
@@ -102,7 +102,7 @@ def test_success_clears_the_failure_counter(client):
 def test_per_ip_attempt_cap(client, settings):
     settings.auth_attempts_per_hour = 3
     codes = [client.post("/api/auth/login", json={"email": f"u{i}@example.com", "password": "bad bad bad"}).status_code for i in range(4)]
-    assert codes == [401, 401, 401, 429]
+    assert codes == [404, 404, 404, 429]
 
 
 def test_cross_site_requests_with_the_cookie_are_blocked(client):

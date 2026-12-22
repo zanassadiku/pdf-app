@@ -32,6 +32,18 @@ function showError(el: HTMLElement, msg: string) {
   el.focus();
 }
 
+/** An email typed on the login page that has no account: sign-up starts with it filled in. */
+let carriedEmail = '';
+
+/** Login with an email that has no account: say so, and offer sign-up with the email carried over. */
+function showNoAccount(el: HTMLElement, email: string) {
+  el.replaceChildren(
+    h('strong', {}, 'No account found'),
+    h('span', {}, `There's no account for ${email}. Creating one is free and takes a few seconds.`),
+    h('a', { class: 'btn sm', href: '#/signup', onclick: () => { carriedEmail = email; } }, 'Create an account'));
+  el.focus();
+}
+
 function busy(btn: HTMLButtonElement, on: boolean, idle: string, working: string) {
   btn.disabled = on;
   btn.textContent = on ? working : idle;
@@ -41,7 +53,8 @@ export function renderAuthPage(mode: 'login' | 'signup', d: AuthPageDeps): HTMLE
   const signup = mode === 'signup';
   const email = field('Email', 'email', 'email', { inputmode: 'email', autocapitalize: 'none', spellcheck: 'false' });
   const pw = field('Password', 'password', signup ? 'new-password' : 'current-password', signup ? { minlength: 8, maxlength: 128 } : {});
-  const alert = h('p', { class: 'form-err', role: 'alert', tabindex: '-1' });
+  const alert = h('div', { class: 'form-err', role: 'alert', tabindex: '-1' });
+  if (signup && carriedEmail) { email.input.value = carriedEmail; carriedEmail = ''; }
   const idle = signup ? 'Create account' : 'Log in';
   const btn = h('button', { class: 'btn', type: 'submit' }, idle);
   const form = h('form', { class: 'authform', novalidate: true }, email.row, pw.row,
@@ -57,7 +70,11 @@ export function renderAuthPage(mode: 'login' | 'signup', d: AuthPageDeps): HTMLE
     busy(btn, true, idle, signup ? 'Creating…' : 'Logging in…');
     (signup ? d.api.signup(em, pass) : d.api.login(em, pass)).then(
       () => d.finish(takeReturn()),
-      err => { busy(btn, false, idle, ''); showError(alert, errText(err)); },
+      err => {
+        busy(btn, false, idle, '');
+        if (!signup && err instanceof ApiError && err.status === 404) showNoAccount(alert, em);
+        else showError(alert, errText(err));
+      },
     );
   });
   return h('section', { class: 'tpage authpage' },

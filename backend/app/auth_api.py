@@ -18,6 +18,8 @@ router = APIRouter(prefix="/api/auth")
 
 TOO_MANY = "Too many attempts. Try again later."
 BAD_LOGIN = "Wrong email or password."
+# Sign-up already says when an email is taken, so login may say when it is not; attempts stay capped per IP.
+NO_ACCOUNT = "There's no account with this email."
 
 
 class Credentials(BaseModel):
@@ -117,6 +119,8 @@ def login(
         raise HTTPException(status_code=429, detail=TOO_MANY) from None
     if user is None or not good:
         _record_failure(r, settings, email)
+        if user is None:
+            raise HTTPException(status_code=404, detail=NO_ACCOUNT)
         raise HTTPException(status_code=401, detail=BAD_LOGIN)
     r.delete(f"auth:fail:{_email_key(email)}")
     accounts.purge_sessions(settings.accounts_db_path)
