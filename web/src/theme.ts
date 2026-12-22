@@ -5,7 +5,8 @@ export const nextTheme = (t: Theme): Theme => (t === 'dark' ? 'light' : 'dark');
 export function currentTheme(doc: Document, win: Window): Theme {
   const set = doc.documentElement.dataset.theme;
   if (set === 'light' || set === 'dark') return set;
-  return win.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  void win; // the site starts dark whatever the device setting; only the toggle picks light
+  return 'dark';
 }
 
 export function applyTheme(doc: Document, theme: Theme): void {

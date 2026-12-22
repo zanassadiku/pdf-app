@@ -6,11 +6,11 @@ const win = (dark: boolean) => ({ matchMedia: () => ({ matches: dark }) }) as un
 beforeEach(() => { delete document.documentElement.dataset.theme; localStorage.clear(); });
 
 describe('theme', () => {
-  it('follows the device setting until chosen', () => {
+  it('is dark until chosen, whatever the device setting', () => {
     expect(currentTheme(document, win(true))).toBe('dark');
-    expect(currentTheme(document, win(false))).toBe('light');
+    expect(currentTheme(document, win(false))).toBe('dark');
   });
-  it('an explicit data-theme wins over the device setting', () => {
+  it('an explicit data-theme wins', () => {
     document.documentElement.dataset.theme = 'light';
     expect(currentTheme(document, win(true))).toBe('light');
   });

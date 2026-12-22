@@ -98,15 +98,15 @@ test('no horizontal scrolling, before and after choosing a file', async ({ page 
   expect(await overflow()).toBeLessThanOrEqual(0);
 });
 
-test('dark mode follows the device, and the toggle overrides and is remembered', async ({ page }) => {
+test('the site starts dark even on a light device, and the toggle picks light and is remembered', async ({ page }) => {
   const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/#/convert');
-  expect(await bg()).toBe('rgb(42, 20, 31)');
+  expect(await bg()).toBe('rgb(11, 15, 20)');
   await page.locator('#theme').click();
-  await expect.poll(bg).toBe('rgb(251, 244, 241)'); // the swap runs inside a view transition, one frame later
+  await expect.poll(bg).toBe('rgb(248, 250, 252)'); // the swap runs inside a view transition, one frame later
   await page.reload();
-  expect(await bg()).toBe('rgb(251, 244, 241)');
+  expect(await bg()).toBe('rgb(248, 250, 252)');
 });
 
 /** A tiny uncompressed PDF with `pages` pages, built byte by byte (no PDF library needed). */
