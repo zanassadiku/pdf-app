@@ -38,7 +38,7 @@ def test_png_to_jpg_flattens_transparency_onto_white(tmp_path):
 @pytest.mark.parametrize("fmt", ["tiff", "webp"])
 def test_lossless_roundtrip_is_pixel_identical(tmp_path, fmt):
     src = make_image(tmp_path / "in.png")
-    mid = convert(src, "png", fmt, tmp_path)
+    mid = convert(src, "png", fmt, tmp_path, {"lossless": True} if fmt == "webp" else None)
     back = pipeline.convert_file(mid.path, fmt, "png", tmp_path / "back")
     assert pixels(back.path) == pixels(src)
 
@@ -574,7 +574,7 @@ def test_lossless_false_string_gives_lossy_webp(tmp_path):
     noise = Image.new("RGB", (64, 64))
     noise.putdata([(rnd.randrange(256), rnd.randrange(256), rnd.randrange(256)) for _ in range(64 * 64)])
     noise.save(src)
-    lossless = convert(src, "png", "webp", tmp_path / "a").path.stat().st_size
+    lossless = convert(src, "png", "webp", tmp_path / "a", {"lossless": True}).path.stat().st_size
     lossy = convert(src, "png", "webp", tmp_path / "b", {"lossless": "false", "quality": 20}).path.stat().st_size
     assert lossy < lossless
 
@@ -676,3 +676,52 @@ def test_non_finite_float_image_does_not_crash(tmp_path, value):
     assert "Bit depth reduced to 8-bit." in r.warnings
     with Image.open(r.path) as im:
         assert im.size == (4, 4)
+
+
+# ---- size defaults: smallest file that still looks the same --------------------------------------
+
+def _photo_like(path, size=256):
+    """Smooth gradients plus fine detail, so lossy and lossless encoders behave like on a photo."""
+    import random
+
+    rnd = random.Random(7)
+    im = Image.new("RGB", (size, size))
+    im.putdata([((x * 255) // size, (y * 255) // size, (x + y + rnd.randrange(24)) % 256)
+                for y in range(size) for x in range(size)])
+    im.save(path)
+    return path
+
+
+def test_webp_and_heic_default_to_small_lossy_files(tmp_path):
+    src = _photo_like(tmp_path / "in.png")
+    small = convert(src, "png", "webp", tmp_path / "a").path.stat().st_size
+    exact = convert(src, "png", "webp", tmp_path / "b", {"lossless": True}).path.stat().st_size
+    assert small < exact / 2
+
+
+def test_heic_default_is_smaller_than_lossless(tmp_path):
+    pytest.importorskip("pillow_heif")
+    src = _photo_like(tmp_path / "in.png")
+    small = convert(src, "png", "heic", tmp_path / "a").path.stat().st_size
+    exact = convert(src, "png", "heic", tmp_path / "b", {"lossless": True}).path.stat().st_size
+    assert small < exact
+
+
+def test_jpg_default_is_quality_90_progressive_full_colour(tmp_path):
+    src = _photo_like(tmp_path / "in.png")
+    out = convert(src, "png", "jpg", tmp_path / "a").path
+    q95 = convert(src, "png", "jpg", tmp_path / "b", {"quality": 95}).path
+    assert out.stat().st_size < q95.stat().st_size
+    with Image.open(out) as im:
+        assert im.info.get("progressive") or im.info.get("progression")
+        from PIL import JpegImagePlugin
+
+        assert JpegImagePlugin.get_sampling(im) == 0  # 4:4:4, colour edges stay sharp
+
+
+def test_tiff_uses_lossless_deflate(tmp_path):
+    src = _photo_like(tmp_path / "in.png")
+    out = convert(src, "png", "tiff", tmp_path).path
+    with Image.open(out) as im:
+        assert im.info.get("compression") == "tiff_adobe_deflate"
+    assert pixels(out) == pixels(src)

@@ -22,7 +22,7 @@ _FORMAT_LIST = [
     Format("epub", "document", "application/epub+zip"),
     Format("png", "image", "image/png"),
     Format("jpg", "image", "image/jpeg", lossy=True),
-    Format("webp", "image", "image/webp"),
+    Format("webp", "image", "image/webp", lossy=True),  # lossy by default; the "lossless" option keeps every pixel
     Format("heic", "image", "image/heic", lossy=True),  # even "lossless" mode is not bit-exact (pillow-heif 1.9)
     Format("svg", "image", "image/svg+xml"),
     Format("tiff", "image", "image/tiff"),

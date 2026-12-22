@@ -30,7 +30,7 @@ _BITRATES = {"64k", "96k", "128k", "160k", "192k", "224k", "256k", "320k"}
 _DEMUXER = {"mp3": "mp3", "wav": "wav", "flac": "flac", "mp4": "mov", "mov": "mov", "mkv": "matroska", "gif": "gif"}
 
 _RECODE_WARNING = ("The streams could not be copied as they are, so the video was re-encoded "
-                   "at very high quality (CRF 18).")
+                   "at very high quality (CRF 20).")
 
 
 def _guard(fn: ConvertFn) -> ConvertFn:
@@ -92,7 +92,9 @@ def _int_option(options: dict, name: str, default: int, low: int, high: int) -> 
 
 def _audio_codec_args(dst_fmt: str, options: dict) -> list[str]:
     if dst_fmt == "mp3":
-        bitrate = options.get("bitrate", "320k")
+        if "bitrate" not in options:  # LAME's top VBR setting (V0): sounds the same as 320k CBR, smaller
+            return ["-c:a", "libmp3lame", "-q:a", "0", "-id3v2_version", "3"]
+        bitrate = options["bitrate"]
         if not isinstance(bitrate, str) or bitrate.strip().lower() not in _BITRATES:
             raise ConversionError("bitrate must be one of " + ", ".join(sorted(_BITRATES, key=lambda b: int(b[:-1]))))
         return ["-c:a", "libmp3lame", "-b:a", bitrate.strip().lower(), "-id3v2_version", "3"]
@@ -117,6 +119,11 @@ for _s in _AUDIO + _VIDEO:
             route(_s, _d)(_to_audio(_s, _d))
 
 
+def _faststart(dst_fmt: str) -> list[str]:
+    """MP4/MOV: put the index first so the file starts playing before it has fully downloaded."""
+    return ["-movflags", "+faststart"] if dst_fmt in ("mp4", "mov") else []
+
+
 def _video_to_video(src_fmt: str, dst_fmt: str) -> ConvertFn:
     @_guard
     def convert(src: Path, dst: Path, options: dict) -> list[str]:
@@ -130,8 +137,8 @@ def _video_to_video(src_fmt: str, dst_fmt: str) -> ConvertFn:
         except ConversionError:
             dst.unlink(missing_ok=True)
         _ffmpeg(src, src_fmt, dst, *base, "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-                "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p",
-                "-c:a", "aac", "-b:a", "256k")
+                "-c:v", "libx264", "-crf", "20", "-preset", "slow", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "192k", *_faststart(dst_fmt))
         return [_RECODE_WARNING]
 
     return convert
@@ -208,5 +215,5 @@ for _s in _VIDEO:
 def gif_to_mp4(src: Path, dst: Path, options: dict) -> list[str]:
     _probe(src, "gif")
     _ffmpeg(src, "gif", dst, "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", "libx264",
-            "-crf", "18", "-pix_fmt", "yuv420p", "-fps_mode", "vfr", "-movflags", "+faststart")
+            "-crf", "20", "-preset", "slow", "-pix_fmt", "yuv420p", "-fps_mode", "vfr", "-movflags", "+faststart")
     return []

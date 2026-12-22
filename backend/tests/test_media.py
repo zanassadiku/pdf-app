@@ -330,3 +330,17 @@ def test_bitrate_is_normalised(tmp_path, monkeypatch):
     calls = _capture(monkeypatch)
     pipeline.convert_file(_fake_src(tmp_path), "wav", "mp3", tmp_path / "o", {"bitrate": " 192K "})
     assert calls[0][calls[0].index("-b:a") + 1] == "192k"
+
+
+def test_mp3_default_is_top_quality_vbr(tmp_path, monkeypatch):
+    calls = _capture(monkeypatch)
+    pipeline.convert_file(_fake_src(tmp_path), "wav", "mp3", tmp_path / "o")
+    cmd = calls[0]
+    assert cmd[cmd.index("-q:a") + 1] == "0" and "-b:a" not in cmd
+
+
+def test_gif_to_mp4_uses_crf_20_slow(tmp_path, monkeypatch):
+    calls = _capture(monkeypatch)
+    pipeline.convert_file(_fake_src(tmp_path, "in.gif"), "gif", "mp4", tmp_path / "o")
+    cmd = calls[-1]
+    assert cmd[cmd.index("-crf") + 1] == "20" and cmd[cmd.index("-preset") + 1] == "slow"
