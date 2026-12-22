@@ -13,6 +13,7 @@ def settings(tmp_path):
         redis_url="redis://unused:6379/0",
         max_upload_mb=1,
         rate_limit_per_minute=1000,
+        guest_daily_limit=1000,
         accounts_db_path=tmp_path / "accounts" / "accounts.db",
         stats_db_path=tmp_path / "stats.db",
     )

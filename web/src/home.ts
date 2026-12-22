@@ -3,6 +3,7 @@ import { h } from './dom';
 import { hashFor, type Route } from './router';
 import type { ToolsCatalog } from './tools-types';
 import type { FormatsResponse } from './types';
+import { quotaNote, type Quota } from './quota';
 
 const STEPS: [string, string][] = [
   ['Pick a tool', 'Convert, merge, compress, protect and more.'],
@@ -10,7 +11,7 @@ const STEPS: [string, string][] = [
   ['Download the result', 'Ready in seconds, then deleted from the server.'],
 ];
 const WHY: [string, string][] = [
-  ['Free', 'No watermarks, no sign-up needed.'],
+  ['Free', 'No watermarks. 5 conversions a day without an account, unlimited with a free one.'],
   ['Private', 'Files are deleted automatically: within 1 hour, or 24 hours if you log in.'],
   ['Every format', 'PDF, Office files, images, audio, video and ebooks.'],
   ['Works everywhere', 'On your computer, on Android with the app, and on iPhone in Safari (Share, then Add to Home Screen).'],
@@ -45,7 +46,7 @@ function about(loggedIn: boolean): HTMLElement {
     ? h('a', { class: 'btn ghost', href: hashFor({ name: 'account' }) }, 'Open my account')
     : h('a', { class: 'btn', href: hashFor({ name: 'signup' }) }, 'Create account');
   const account = h('div', { class: 'tcard acard perks' },
-    h('span', { class: 'tb' }, 'Log in to get a history of your conversions, bigger files (up to 400 MB), and your files kept for 24 hours. Everything else stays free without an account.'),
+    h('span', { class: 'tb' }, 'Log in to get unlimited conversions, a history of your conversions, bigger files (up to 400 MB), and your files kept for 24 hours. Without an account you get 5 free conversions a day.'),
     cta);
   return h('section', { class: 'about' },
     block('about-how', 'How it works', steps),
@@ -62,6 +63,8 @@ export interface HomeDeps {
   onFiles?: (files: FileList) => void;
   /** The converter's formats, for the catalog. Leave out to show the catalog without formats. */
   formats?: () => Promise<FormatsResponse>;
+  /** Today's free conversions, shown under the upload card to visitors who are not logged in. */
+  quota?: () => Promise<Quota>;
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -102,14 +105,14 @@ const points = (items: [string[], string, string][]) =>
   h('ul', { class: 'hpoints' }, ...items.map(([ico, t, b]) => h('li', {}, icon(ico), h('span', {}, h('strong', {}, `${t}: `), b))));
 
 /** The big upload card at the top of home: choose or drop a file and it opens in the converter. */
-function uploadCard(onFiles?: (files: FileList) => void): HTMLElement {
+function uploadCard(onFiles?: (files: FileList) => void, quota?: () => Promise<Quota>): HTMLElement {
   const input = h('input', { type: 'file', class: 'sr', tabindex: '-1', 'aria-hidden': 'true' });
   const pick = h('button', { class: 'btn hpick', type: 'button' }, icon(I.upload), 'Select file');
   const card = h('section', { class: 'hdrop', 'aria-labelledby': 'hdrop-t' },
     h('span', { class: 'hdrop-ico' }, icon(I.upload)),
     h('h2', { class: 'hdrop-t', id: 'hdrop-t' }, 'Select your file to convert'),
     h('p', { class: 'hdrop-s' }, 'or drop your file here'),
-    pick, input);
+    pick, input, quota ? quotaNote(quota) : null);
   const take = (files: FileList | null | undefined) => { if (files?.length && onFiles) onFiles(files); };
   pick.addEventListener('click', () => input.click());
   input.addEventListener('change', () => { take(input.files); input.value = ''; });
@@ -200,13 +203,13 @@ export function renderHome(
     h('section', { class: 'hero' },
       h('h1', { class: 'headline' }, 'Every file, ', h('em', {}, 'converted'), '.'),
       h('p', { class: 'sub' }, 'Documents, images, audio, video and PDFs. Free, private, right in your browser.')),
-    uploadCard(deps.onFiles),
+    uploadCard(deps.onFiles, deps.quota),
     h('div', { class: 'hgrid' },
       catalogBlock(deps.formats),
       info('h-priv', I.shield, 'Privacy', 'Your files are only used to make the file you asked for.',
         points([
           [I.trash, 'Automatic deletion', 'uploads are deleted as soon as they are converted, results shortly after'],
-          [I.user, 'No account needed', 'convert straight away; an account is optional'],
+          [I.user, 'No account needed', '5 free conversions a day straight away; log in (free) for unlimited'],
           [I.eye, 'No tracking', 'no ads or analytics, and files are never sold or looked at'],
         ])),
       toolsBlock(catalog, state, go),

@@ -14,7 +14,8 @@ describe('messageFor', () => {
   it('uses the API detail when it is a string', () => {
     expect(messageFor(415, { detail: "We don't recognise this file type." })).toBe("We don't recognise this file type.");
   });
-  it('maps 429 to the rate-limit sentence', () => expect(messageFor(429, { detail: 'x' })).toBe(MSG.rate));
+  it('maps a bare 429 to the rate-limit sentence', () => expect(messageFor(429, {})).toBe(MSG.rate));
+  it("shows the server's 429 sentence (daily limit)", () => expect(messageFor(429, { detail: 'Log in to keep converting' })).toBe('Log in to keep converting'));
   it('never leaks non-string detail (e.g. validation arrays) or empty bodies', () => {
     expect(messageFor(422, { detail: [{ loc: ['body'], msg: 'bad' }] })).toBe(MSG.generic);
     expect(messageFor(502, null)).toBe(MSG.generic);

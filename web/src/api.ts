@@ -16,9 +16,9 @@ export const MSG = {
 
 /** User-facing sentence for an HTTP failure. Only plain-string API details are shown. */
 export function messageFor(status: number, body: unknown): string {
-  if (status === 429) return MSG.rate;
   const detail = (body as { detail?: unknown } | null)?.detail;
-  if (typeof detail === 'string' && detail) return detail;
+  if (typeof detail === 'string' && detail) return detail; // includes 429s: per-minute and daily-limit messages
+  if (status === 429) return MSG.rate;
   return status === 413 ? MSG.tooLarge : MSG.generic;
 }
 

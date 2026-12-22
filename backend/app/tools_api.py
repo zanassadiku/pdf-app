@@ -16,6 +16,7 @@ from app.limits import limits_for
 from app.session import current_user
 from app.config import Settings, get_settings
 from app.deps import get_enqueue, get_redis, rate_limit
+from app.quota import GuestQuota, guest_quota
 from app.formats import ArchiveRejected, detect_format
 import app.pdftools  # noqa: F401
 from app.pdftools import options as options_mod, spec
@@ -64,6 +65,7 @@ def run_tool(
     r: Redis = Depends(get_redis),
     enqueue=Depends(get_enqueue),
     user=Depends(current_user),
+    quota: GuestQuota = Depends(guest_quota),
 ) -> dict:
     tool = spec.get(tool_id)
     if tool is None:
@@ -121,6 +123,7 @@ def run_tool(
         except Exception:
             log.exception("could not enqueue job %s", job_id)
             raise HTTPException(status_code=503, detail="Conversion service is busy. Please try again.") from None
+        quota.consume()
         if user is not None:
             more = f" +{len(files) - 1} more" if len(files) > 1 else ""
             remember(settings, user, job_id, _display_name(files[0].filename), tool.title, limits.ttl_seconds, more)
