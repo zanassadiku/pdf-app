@@ -11,6 +11,8 @@ export interface LauncherDeps {
   go(url: string): void;
   /** Contains the markup of www/index.html. */
   root: HTMLElement;
+  /** Address baked in at build time: tried on first run, and when the saved one stops answering. */
+  defaultServer?: string;
 }
 
 export interface Launcher { start(): Promise<void>; destroy(): void }
@@ -29,6 +31,8 @@ type View = 'form' | 'busy' | 'error';
 
 export function createLauncher(deps: LauncherDeps): Launcher {
   const { prefs, http, go, root } = deps;
+  const builtIn = deps.defaultServer ? parseServerUrl(deps.defaultServer) : null;
+  const defaultOrigin = builtIn && builtIn.ok ? builtIn.origin : null;
   const q = <T extends HTMLElement>(sel: string): T => {
     const el = root.querySelector<T>(sel);
     if (!el) throw new Error(`launcher markup is missing ${sel}`);
@@ -64,7 +68,7 @@ export function createLauncher(deps: LauncherDeps): Launcher {
 
   const showForm = (opts: { clear: boolean }) => {
     current = null;
-    if (opts.clear) input.value = '';
+    if (opts.clear) input.value = defaultOrigin ?? '';
     clearFieldError();
     show('form');
     say('');
@@ -87,7 +91,8 @@ export function createLauncher(deps: LauncherDeps): Launcher {
       );
     });
 
-  const check = async (origin: string, save: boolean) => {
+  /** `fallback`: when `origin` fails, try this one next (saving it if it answers) before showing the error. */
+  const check = async (origin: string, save: boolean, fallback?: string) => {
     if (destroyed || checking) return;
     checking = true;
     const mine = ++run;
@@ -102,6 +107,7 @@ export function createLauncher(deps: LauncherDeps): Launcher {
     if (destroyed || mine !== run) return;
     checking = false;
 
+    if (!ok && fallback && fallback !== origin) { await check(fallback, true); return; }
     if (!ok) { showError(origin); return; }
     if (save) {
       try { await prefs.set(origin); } catch { /* still usable this session; asked again next launch */ }
@@ -147,16 +153,21 @@ export function createLauncher(deps: LauncherDeps): Launcher {
       let saved: string | null = null;
       try { saved = await prefs.get(); } catch { saved = null; }
       if (destroyed) return;
-      if (!saved) { showForm({ clear: true }); return; }
+      if (!saved) {
+        if (defaultOrigin) await check(defaultOrigin, true);
+        else showForm({ clear: true });
+        return;
+      }
       const parsed = parseServerUrl(saved);
       if (!parsed.ok) {
         // Never fetch or navigate to something that fails today's allow-list.
         try { await prefs.clear(); } catch { /* ignore */ }
         if (destroyed) return;
-        showForm({ clear: true });
+        if (defaultOrigin) await check(defaultOrigin, true);
+        else showForm({ clear: true });
         return;
       }
-      await check(parsed.origin, false);
+      await check(parsed.origin, false, defaultOrigin ?? undefined);
     },
     destroy() {
       if (destroyed) return;

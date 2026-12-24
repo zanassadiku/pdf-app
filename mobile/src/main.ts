@@ -2,6 +2,9 @@ import { CapacitorHttp } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
 import { createLauncher } from './launcher';
 
+/** Set by build.mjs from CONVERTLY_SERVER (empty when not given: the app asks for the address). */
+declare const __DEFAULT_SERVER__: string;
+
 /** The one and only thing the app stores. */
 const KEY = 'server_url';
 
@@ -9,6 +12,7 @@ const root = document.getElementById('app');
 if (root) {
   const launcher = createLauncher({
     root,
+    defaultServer: __DEFAULT_SERVER__,
     prefs: {
       get: async () => (await Preferences.get({ key: KEY })).value,
       set: value => Preferences.set({ key: KEY, value }),

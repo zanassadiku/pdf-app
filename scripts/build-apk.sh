@@ -1,6 +1,7 @@
 #!/usr/bin/env sh
 # Build the Convertly Android debug APK -> mobile/dist/convertly-debug.apk
 # Needs JDK 17+ and the Android SDK (platform 34, build-tools 34).
+# Optional: CONVERTLY_SERVER=https://x.trycloudflare.com fills that address in for the user.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 mobile="$root/mobile"
@@ -29,3 +30,4 @@ else hash=$(shasum -a 256 dist/convertly-debug.apk | cut -d' ' -f1); fi
 echo "APK:    $mobile/dist/convertly-debug.apk"
 echo "Size:   $size bytes"
 echo "SHA256: $hash"
+echo "Server: ${CONVERTLY_SERVER:-(none, the app asks)}"

@@ -421,3 +421,71 @@ describe('safety', () => {
     expect($('#server-error').textContent!.length).toBeGreaterThan(5);
   });
 });
+
+describe('built-in server address (defaultServer)', () => {
+  const BUILT_IN = 'https://new-link.trycloudflare.com';
+  const OLD = 'https://old-link.trycloudflare.com';
+
+  it('first run: connects to the built-in address straight away, saves it, goes there', async () => {
+    const f = fakes();
+    await createLauncher({ ...f, root, defaultServer: BUILT_IN }).start();
+    await flush();
+    expect(f.http.get).toHaveBeenCalledTimes(1);
+    expect(f.http.get).toHaveBeenCalledWith(`${BUILT_IN}/api/health`, HEALTH_TIMEOUT_MS);
+    expect(f.prefs.set).toHaveBeenCalledWith(BUILT_IN);
+    expect(f.go).toHaveBeenCalledWith(BUILT_IN);
+  });
+
+  it('saved address works: uses it, never tries the built-in one', async () => {
+    const f = fakes(OLD);
+    await createLauncher({ ...f, root, defaultServer: BUILT_IN }).start();
+    await flush();
+    expect(f.http.get).toHaveBeenCalledTimes(1);
+    expect(f.go).toHaveBeenCalledWith(OLD);
+  });
+
+  it('saved address is dead: falls back to the built-in one and saves it', async () => {
+    const f = fakes(OLD);
+    f.replies.push(new Error('gone'));
+    await createLauncher({ ...f, root, defaultServer: BUILT_IN }).start();
+    await flush();
+    expect(f.http.get).toHaveBeenNthCalledWith(1, `${OLD}/api/health`, HEALTH_TIMEOUT_MS);
+    expect(f.http.get).toHaveBeenNthCalledWith(2, `${BUILT_IN}/api/health`, HEALTH_TIMEOUT_MS);
+    expect(f.prefs.set).toHaveBeenCalledWith(BUILT_IN);
+    expect(f.go).toHaveBeenCalledTimes(1);
+    expect(f.go).toHaveBeenCalledWith(BUILT_IN);
+  });
+
+  it('both dead: error shows the built-in address; nothing saved; Change fills the field with it', async () => {
+    const f = fakes(OLD);
+    f.replies.push(new Error('gone'), new Error('also gone'));
+    await createLauncher({ ...f, root, defaultServer: BUILT_IN }).start();
+    await flush();
+    expect(visible('#error-view')).toBe(true);
+    expect($('#error-addr').textContent).toBe(`Address: ${BUILT_IN}`);
+    expect(f.prefs.set).not.toHaveBeenCalled();
+    expect(f.go).not.toHaveBeenCalled();
+    $('#change').click();
+    await flush();
+    expect(visible('#form-view')).toBe(true);
+    expect($<HTMLInputElement>('#server').value).toBe(BUILT_IN);
+  });
+
+  it('saved equals built-in and is dead: tried once only', async () => {
+    const f = fakes(BUILT_IN);
+    f.replies.push(new Error('gone'));
+    await createLauncher({ ...f, root, defaultServer: BUILT_IN }).start();
+    await flush();
+    expect(f.http.get).toHaveBeenCalledTimes(1);
+    expect(visible('#error-view')).toBe(true);
+  });
+
+  it.each(['', 'https://evil.example.com', 'not a url'])('an empty or disallowed built-in address (%j) is ignored', async bad => {
+    const f = fakes();
+    await createLauncher({ ...f, root, defaultServer: bad }).start();
+    await flush();
+    expect(f.http.get).not.toHaveBeenCalled();
+    expect(visible('#form-view')).toBe(true);
+    expect($<HTMLInputElement>('#server').value).toBe('');
+  });
+});
