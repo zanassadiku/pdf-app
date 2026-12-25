@@ -11,7 +11,7 @@ type Section = [title: string, paragraphs: string[]];
 // HISTORY_PRUNE_AFTER (30 days), the guest quota key (2 days) and the 5-a-day guest limit.
 const TERMS: Section[] = [
   ['Using Convertly', [
-    'Convertly is a free online service for converting files and working with PDFs. By using it you agree to these terms.',
+    'Convertly is a free online service for converting files. By using it you agree to these terms.',
   ]],
   ['Your files', [
     'You keep every right to the files you upload and to the results. We do not claim any ownership.',

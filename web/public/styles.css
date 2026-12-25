@@ -392,7 +392,7 @@ button.fmt[aria-pressed="true"] {
 
 /* ---------- Footer ---------- */
 .foot { padding-block: 2.4rem max(1.4rem, env(safe-area-inset-bottom)); color: var(--ink-2); font-size: .85rem; animation: rise .9s var(--ease) .8s backwards; }
-.foot-grid { display: grid; grid-template-columns: 1.6fr repeat(3, 1fr); gap: 2rem; padding-top: 2rem; border-top: 1px solid var(--rim); }
+.foot-grid { display: grid; grid-template-columns: 3fr 1fr; gap: 2rem; padding-top: 2rem; border-top: 1px solid var(--rim); }
 .foot-brand p { margin: .8rem 0 0; max-width: 18rem; }
 .foot-col { display: grid; gap: .45rem; align-content: start; }
 .foot-col h2 { margin: 0 0 .3rem; font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--berry); }

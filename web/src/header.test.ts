@@ -4,14 +4,14 @@ import { initHeader } from './header';
 
 const mount = () => {
   document.body.innerHTML =
-    '<header class="hd"><nav class="nav"><a href="#/convert">Convert</a><a href="#/t/merge">Merge</a></nav></header>';
+    '<header class="hd"><nav class="nav"><a href="#/convert">Convert</a><a href="#/how">How it works</a></nav></header>';
 };
 
 describe('initHeader', () => {
   beforeEach(() => { mount(); window.location.hash = ''; Object.defineProperty(window, 'scrollY', { value: 0, configurable: true }); });
 
   it('marks the link that matches the current hash', () => {
-    window.location.hash = '#/t/merge';
+    window.location.hash = '#/how';
     const stop = initHeader(window);
     const [convert, merge] = Array.from(document.querySelectorAll('.nav a'));
     expect(merge!.getAttribute('aria-current')).toBe('page');
@@ -63,17 +63,16 @@ describe('nav hover pill', () => {
 
   it('shows the hovered link\'s functions in a dropdown and closes on Escape', () => {
     document.body.innerHTML =
-      '<header class="hd"><nav class="nav"><a href="#/t/merge">Merge</a><a href="#/t/split">Split</a></nav></header>';
+      '<header class="hd"><nav class="nav"><a href="#/convert">Convert</a><a href="#/how">How it works</a></nav></header>';
     const stop = initHeader(window);
     const nav = document.querySelector('.nav')!;
-    const [merge, split] = Array.from(nav.querySelectorAll(':scope > a'));
-    merge!.dispatchEvent(new MouseEvent('mouseenter'));
+    const [convert, how] = Array.from(nav.querySelectorAll(':scope > a'));
+    convert!.dispatchEvent(new MouseEvent('mouseenter'));
     const titles = () => Array.from(nav.querySelectorAll('.nav-drop strong')).map(n => n.textContent);
     expect(nav.classList.contains('hovering')).toBe(true);
-    expect(titles()).toContain('Merge PDF');
-    split!.dispatchEvent(new MouseEvent('mouseenter'));
-    expect(titles()).toContain('Split PDF');
-    expect(titles()).not.toContain('Merge PDF');
+    expect(titles()).toEqual(['Convert any file']);
+    how!.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(titles()).toEqual(['How it works', 'Free account']);
     nav.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(nav.classList.contains('hovering')).toBe(false);
     stop();

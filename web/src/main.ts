@@ -1,4 +1,4 @@
-import { fetchFormats, fetchJob, uploadJob, watchJob } from './api';
+import { fetchFormats, uploadJob, watchJob } from './api';
 import { createController } from './controller';
 import { createStore } from './state';
 import { applyTheme, currentTheme, nextTheme, toggleLabel } from './theme';
@@ -6,7 +6,6 @@ import { dropClick, pickFiles } from './pick';
 import { createView } from './ui';
 import { createAppView } from './appview';
 import { createRouter } from './router';
-import { fetchTools, uploadTool } from './toolsApi';
 import { initHeader } from './header';
 import { ANON_ME, deleteAccount, deleteJob, fetchHistory, fetchMe, login, logout, signup, updateName } from './auth';
 import { renderAccountControl } from './authHeader';
@@ -100,11 +99,11 @@ void (async () => {
     renderAccountControl($('acct'), me, () => { void logout().catch(() => undefined).finally(() => { window.location.hash = '#/'; window.location.reload(); }); });
   } catch { /* the account control must never stop the app from starting */ }
 
-  // ---- Routing: home grid, the converter, tool pages ----
+  // ---- Routing: home, the converter, account and info pages ----
   const mainEl = $('main');
   const app = createAppView({
     doc: document, appView: $('view-app'), convertView: $('view-convert'), mainEl,
-    fetchTools, fetchStats, home: { onFiles: openInConverter, quota: fetchQuota }, toolApi: { uploadTool, fetchJob, watchJob }, scrollTop: () => window.scrollTo(0, 0),
+    fetchStats, home: { onFiles: openInConverter, quota: fetchQuota }, scrollTop: () => window.scrollTo(0, 0),
     auth: {
       me,
       api: { login, signup, logout, updateName, deleteAccount, fetchHistory, deleteJob },

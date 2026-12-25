@@ -50,7 +50,7 @@ describe('explainer on the How it works page', () => {
   const about = (el: HTMLElement) => el.querySelector('section.about')!;
   it('explains how it works in three ordered steps', () => {
     const steps = [...about(renderHowPage(false)).querySelectorAll('ol.steps > li')];
-    expect(steps.map(li => li.querySelector('.st-t')!.textContent)).toEqual(['Pick a tool', 'Drop your file', 'Download the result']);
+    expect(steps.map(li => li.querySelector('.st-t')!.textContent)).toEqual(['Drop your file', 'Pick a format', 'Download the result']);
   });
   it('lists the four reasons, including iPhone via Safari', () => {
     const a = about(renderHowPage(false));
@@ -77,13 +77,13 @@ describe('How it works page', () => {
     expect(parseHash('#/how')).toEqual({ name: 'how' });
     expect(hashFor({ name: 'how' })).toBe('#/how');
   });
-  it('has one h1, the explainer, and a link back to the tools', () => {
+  it('has one h1, the explainer, and a link to start converting', () => {
     const el = renderHowPage(false);
     expect(el.querySelectorAll('h1')).toHaveLength(1);
     expect(el.querySelector('h1')!.textContent).toBe('How Convertly works');
     expect(el.querySelector('section.about ol.steps')).not.toBeNull();
     expect(el.querySelector('a[href="#/signup"]')).not.toBeNull();
-    expect(el.querySelector('.how-back a')!.getAttribute('href')).toBe('#/');
+    expect(el.querySelector('.how-back a')!.getAttribute('href')).toBe('#/convert');
   });
   it('hides Create account when logged in', () => {
     expect(renderHowPage(true).querySelector('a[href="#/signup"]')).toBeNull();

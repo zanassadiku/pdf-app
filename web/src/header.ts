@@ -2,33 +2,10 @@ interface Fn { href: string; title: string; blurb: string }
 /** What each header link offers, shown in its hover dropdown. Keys are the link hrefs. */
 export const MENUS: Record<string, Fn[]> = {
   '#/convert': [
-    { href: '#/convert', title: 'Convert any file', blurb: 'Documents, images, audio and video' },
-    { href: '#/t/images-to-pdf', title: 'Images to PDF', blurb: 'Turn pictures into one PDF' },
-    { href: '#/t/html-to-pdf', title: 'HTML to PDF', blurb: 'Save a web page as a PDF' },
-  ],
-  '#/t/merge': [
-    { href: '#/t/merge', title: 'Merge PDF', blurb: 'Combine files in the order you pick' },
-    { href: '#/t/organize', title: 'Organize pages', blurb: 'Reorder, delete and rotate pages' },
-    { href: '#/t/rotate', title: 'Rotate PDF', blurb: 'Turn pages the right way up' },
-  ],
-  '#/t/split': [
-    { href: '#/t/split', title: 'Split PDF', blurb: 'Cut a PDF into several files' },
-    { href: '#/t/extract-pages', title: 'Extract pages', blurb: 'Keep only the pages you need' },
-    { href: '#/t/remove-pages', title: 'Remove pages', blurb: 'Drop the pages you do not want' },
-  ],
-  '#/t/compress': [
-    { href: '#/t/compress', title: 'Compress PDF', blurb: 'Make big files small' },
-    { href: '#/t/repair', title: 'Repair PDF', blurb: 'Fix a damaged file' },
-    { href: '#/t/protect', title: 'Protect PDF', blurb: 'Lock it with a password' },
-  ],
-  '#/t/ocr': [
-    { href: '#/t/ocr', title: 'OCR', blurb: 'Make scanned PDFs searchable' },
-    { href: '#/t/pdf-to-images', title: 'PDF to images', blurb: 'Every page as a picture' },
-    { href: '#/t/watermark', title: 'Watermark', blurb: 'Stamp text on every page' },
+    { href: '#/convert', title: 'Convert any file', blurb: 'Documents, images, audio, video and data' },
   ],
   '#/how': [
     { href: '#/how', title: 'How it works', blurb: 'Three steps, no install' },
-    { href: '#/convert', title: 'Start converting', blurb: 'Drop a file and pick a format' },
     { href: '#/signup', title: 'Free account', blurb: 'History and files kept 24 hours' },
   ],
 };

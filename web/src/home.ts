@@ -4,28 +4,28 @@ import { hashFor } from './router';
 import { quotaNote, type Quota } from './quota';
 
 const STEPS: [string, string][] = [
-  ['Pick a tool', 'Convert, merge, compress, protect and more.'],
   ['Drop your file', 'Drag it in or tap to choose. Nothing to install.'],
+  ['Pick a format', 'PDF, Word, JPG, MP3, MP4 and many more.'],
   ['Download the result', 'Ready in seconds, then deleted from the server.'],
 ];
 const WHY: [string, string][] = [
   ['Free', 'No watermarks. 5 conversions a day without an account, unlimited with a free one.'],
   ['Private', 'Files are deleted automatically: within 1 hour, or 24 hours if you log in.'],
-  ['Every format', 'PDF, Office files, images, audio, video and ebooks.'],
+  ['Every format', 'Documents, images, audio, video, spreadsheets and ebooks.'],
   ['Works everywhere', 'On your computer, on Android with the app, and on iPhone in Safari (Share, then Add to Home Screen).'],
 ];
 
 const block = (id: string, title: string, ...body: HTMLElement[]) =>
   h('section', { class: 'about-block', 'aria-labelledby': id }, h('h2', { class: 'lede', id }, title), ...body);
 
-/** The "How it works" page: a heading, a short intro, the explainer, and a way back to the tools. */
+/** The "How it works" page: a heading, a short intro, the explainer, and a way to start converting. */
 export function renderHowPage(loggedIn: boolean): HTMLElement {
   return h('div', { class: 'home how' }, backLink(),
     h('section', { class: 'hero' },
       h('h1', { class: 'headline' }, 'How ', h('em', {}, 'Convertly'), ' works'),
-      h('p', { class: 'sub' }, 'A free, private toolbox for PDFs and every other file. Here is what it does and how to use it.')),
+      h('p', { class: 'sub' }, 'A free, private converter for every kind of file. Here is what it does and how to use it.')),
     about(loggedIn),
-    h('p', { class: 'how-back' }, h('a', { class: 'btn ghost', href: hashFor({ name: 'home' }) }, 'See all tools')));
+    h('p', { class: 'how-back' }, h('a', { class: 'btn ghost', href: hashFor({ name: 'convert' }) }, 'Start converting')));
 }
 
 /** "How it works / Why Convertly / Free account" explainer for the How it works page. */
@@ -103,6 +103,6 @@ export function renderHome(deps: HomeDeps = {}): HTMLElement {
   return h('div', { class: 'home' },
     h('section', { class: 'hero' },
       h('h1', { class: 'headline' }, 'Every file, ', h('em', {}, 'converted'), '.'),
-      h('p', { class: 'sub' }, 'Documents, images, audio, video and PDFs. Free, private, right in your browser.')),
+      h('p', { class: 'sub' }, 'Documents, images, audio, video and spreadsheets. Free, private, right in your browser.')),
     uploadCard(deps.onFiles, deps.quota));
 }

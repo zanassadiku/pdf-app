@@ -7,13 +7,11 @@ describe('parseHash', () => {
     ['#', { name: 'home' }],
     ['#/', { name: 'home' }],
     ['#/convert', { name: 'convert' }],
-    ['#/t/merge', { name: 'tool', id: 'merge' }],
-    ['#/t/remove-pages', { name: 'tool', id: 'remove-pages' }],
+    ['#/t/merge', { name: 'notfound' }],
     ['#/t/', { name: 'notfound' }],
-    ['#/t/../x', { name: 'notfound' }],
-    ['#/t/Merge', { name: 'notfound' }],
-    ['#/t/a/b', { name: 'notfound' }],
-    ['#/t/' + 'a'.repeat(41), { name: 'notfound' }],
+    ['#/terms', { name: 'terms' }],
+    ['#/privacy', { name: 'privacy' }],
+    ['#/how', { name: 'how' }],
     ['#/nope', { name: 'notfound' }],
     ['#/convert/x', { name: 'notfound' }],
     ['#/login', { name: 'login' }],
@@ -22,16 +20,14 @@ describe('parseHash', () => {
     ['#/login/x', { name: 'notfound' }],
   ];
   it.each(table)('%j', (hash, route) => expect(parseHash(hash)).toEqual(route));
-  it('accepts a 40-character id', () => expect(parseHash('#/t/' + 'a'.repeat(40))).toEqual({ name: 'tool', id: 'a'.repeat(40) }));
 });
 
 describe('hashFor', () => {
   it('round-trips', () => {
-    for (const r of [{ name: 'home' }, { name: 'convert' }, { name: 'tool', id: 'split' }, { name: 'login' }, { name: 'signup' }, { name: 'account' }] as Route[]) {
+    for (const r of [{ name: 'home' }, { name: 'convert' }, { name: 'how' }, { name: 'terms' }, { name: 'privacy' }, { name: 'login' }, { name: 'signup' }, { name: 'account' }] as Route[]) {
       expect(parseHash(hashFor(r))).toEqual(r);
     }
     expect(hashFor({ name: 'home' })).toBe('#/');
-    expect(hashFor({ name: 'tool', id: 'split' })).toBe('#/t/split');
   });
 });
 
@@ -47,14 +43,14 @@ describe('createRouter', () => {
     expect(r.current()).toEqual({ name: 'convert' });
     r.stop();
     const n = seen.length;
-    fire('#/t/merge');
+    fire('#/how');
     expect(seen.length).toBe(n);
   });
   it('go() sets the hash', () => {
     window.location.hash = '';
     const r = createRouter(window, vi.fn());
-    r.go({ name: 'tool', id: 'split' });
-    expect(window.location.hash).toBe('#/t/split');
+    r.go({ name: 'how' });
+    expect(window.location.hash).toBe('#/how');
     r.stop();
   });
 });
