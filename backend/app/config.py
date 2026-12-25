@@ -18,7 +18,6 @@ class Settings(BaseSettings):
     min_free_disk_mb: int = 1024
     max_queue_length: int = 200
     stats_db_path: Path = Path("/stats/stats.db")  # site-wide totals for the home page
-    guest_daily_limit: int = 5  # conversions per day for visitors who are not logged in (per address)
 
     # --- optional accounts ---
     accounts_db_path: Path = Path("/accounts/accounts.db")

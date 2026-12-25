@@ -84,7 +84,7 @@ export function renderAuthPage(mode: 'login' | 'signup', d: AuthPageDeps): HTMLE
   return h('section', { class: 'tpage authpage' },
     backLink(),
     h('h1', { class: 'headline' }, signup ? 'Create your account' : 'Log in'),
-    h('p', { class: 'sub' }, signup ? 'Free. Unlimited conversions, a history, bigger files and 24-hour downloads.' : 'Welcome back.'),
+    h('p', { class: 'sub' }, signup ? 'Free. A history, bigger files and 24-hour downloads.' : 'Welcome back.'),
     h('div', { class: 'panel authcard' }, form,
       h('p', { class: 'switch' }, signup ? 'Already have an account? ' : 'New here? ',
         h('a', { href: signup ? '#/login' : '#/signup' }, signup ? 'Log in' : 'Create an account'))));
@@ -192,7 +192,7 @@ export function renderAccountPage(d: AuthPageDeps): HTMLElement {
       h('div', { class: 'panel authcard' }, h('h2', { class: 'subhead' }, 'Profile'), nameForm),
       h('div', { class: 'panel authcard' },
         h('h2', { class: 'subhead' }, 'Your plan'),
-        h('p', {}, `Unlimited conversions, files up to ${me.limits.max_upload_mb} MB, ${me.limits.rate_per_minute} conversions a minute, downloads kept for ${me.limits.retention_hours} hours.`),
+        h('p', {}, `Files up to ${me.limits.max_upload_mb} MB, ${me.limits.rate_per_minute} conversions a minute, downloads kept for ${me.limits.retention_hours} hours.`),
         logoutBtn)),
     h('details', { class: 'danger' }, h('summary', {}, 'Delete account'), delForm));
   return page;

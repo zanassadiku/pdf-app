@@ -18,12 +18,12 @@ test('home shows the four editorial index rows', async ({ page }) => {
   }
 });
 
-test('home is the upload card; the header links go to Convert and How it works', async ({ page, isMobile }) => {
-  test.skip(!!isMobile, 'the header links are hidden on phones (the footer carries them)');
+test('home is the upload card with no header links or daily-limit note; the footer reaches How it works', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Select your file to convert' })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText(['Convert', 'How it works']);
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'How it works' }).click();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0);
+  await expect(page.getByText(/free conversions/)).toHaveCount(0);
+  await page.getByRole('navigation', { name: 'Convertly' }).getByRole('link', { name: 'How it works' }).click();
   await expect(page).toHaveURL(/#\/how$/);
   await expect(page.getByRole('heading', { name: 'How Convertly works' })).toBeFocused();
   await page.getByRole('link', { name: 'Convertly home' }).first().click();

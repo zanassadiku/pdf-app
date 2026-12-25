@@ -11,7 +11,6 @@ import { ANON_ME, deleteAccount, deleteJob, fetchHistory, fetchMe, login, logout
 import { renderAccountControl } from './authHeader';
 import { trackDepth, wireBack } from './backLink';
 import { fetchStats } from './stats';
-import { fetchQuota } from './quota';
 
 const store = createStore();
 const ctl = createController(store, { fetchFormats, uploadJob, watchJob });
@@ -103,7 +102,7 @@ void (async () => {
   const mainEl = $('main');
   const app = createAppView({
     doc: document, appView: $('view-app'), convertView: $('view-convert'), mainEl,
-    fetchStats, home: { onFiles: openInConverter, quota: fetchQuota }, scrollTop: () => window.scrollTo(0, 0),
+    fetchStats, home: { onFiles: openInConverter }, scrollTop: () => window.scrollTo(0, 0),
     auth: {
       me,
       api: { login, signup, logout, updateName, deleteAccount, fetchHistory, deleteJob },

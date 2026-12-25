@@ -104,54 +104,15 @@ main { flex: 1; padding-block: 1.5rem 2.5rem; }
 .sub { max-width: 34rem; margin: 1.2rem auto 0; color: var(--ink-2); font-size: clamp(1rem, 2.4vw, 1.12rem); animation: rise .9s var(--ease) .26s backwards; }
 
 
-/* ---------- Header: sticky glass bar, tool links, living logo ---------- */
+/* ---------- Header: sticky glass bar, living logo ---------- */
 .hd { position: sticky; top: 0; z-index: 20; gap: 1rem; transition: padding .35s var(--ease), background-color .4s var(--ease), box-shadow .4s var(--ease), border-color .4s var(--ease); border-bottom: 1px solid transparent; }
 .hd.scrolled { padding-block: .55rem; background-color: color-mix(in srgb, var(--card) 70%, transparent); border-bottom-color: var(--rim); box-shadow: 0 14px 34px -22px var(--shadow); }
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) { .hd.scrolled { -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); } }
 .hd .logo { transition: transform .4s var(--spring); }
 .hd .logo:hover { transform: translateY(-1px) scale(1.03); }
-.nav { display: flex; gap: .2rem; margin-inline: auto; }
-.nav a {
-  position: relative; padding: .55rem .95rem; border-radius: var(--r-sm); text-decoration: none; color: var(--ink-2); white-space: nowrap;
-  font-size: .78rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; transition: color .25s ease, transform .35s var(--spring);
-}
-.nav a::after {
-  content: ""; position: absolute; left: 1rem; right: 1rem; bottom: .3rem; height: 2px; border-radius: 2px; background: var(--grad);
-  transform: scaleX(0); transform-origin: left; transition: transform .4s var(--ease);
-}
-.nav a:hover, .nav a:focus-visible { color: var(--berry); transform: translateY(-1px); }
-.nav a:hover::after, .nav a:focus-visible::after, .nav a[aria-current="page"]::after { transform: scaleX(1); }
-.nav a[aria-current="page"] { color: var(--berry); }
-.nav { position: relative; }
-.nav-pill {
-  position: absolute; top: 50%; left: 0; height: 2.1rem; width: var(--pill-w, 0); border-radius: var(--r-sm); pointer-events: none; opacity: 0;
-  background: color-mix(in srgb, var(--berry) 14%, transparent); box-shadow: inset 0 1px 0 var(--hi), 0 8px 20px -12px var(--berry);
-  transform: translate(var(--pill-x, 0), -50%); transition: transform .45s var(--spring), width .45s var(--spring), opacity .25s ease;
-}
-.nav.hovering .nav-pill { opacity: 1; }
-.nav a { z-index: 1; }
-/* Hover dropdown: lists the functions of the hovered link; the top padding bridges the gap so the pointer can reach it. */
-.nav-drop {
-  position: absolute; top: 100%; left: 0; z-index: 30; min-width: 17rem; padding: .7rem .5rem .5rem; display: grid; gap: .1rem;
-  visibility: hidden; opacity: 0; transform: translate(var(--pill-x, 0), 8px) scale(.98); transform-origin: top left;
-  transition: opacity .2s ease, transform .35s var(--spring), visibility 0s .2s;
-}
-.nav-drop::before {
-  content: ""; position: absolute; inset: .45rem 0 0; z-index: -1; border-radius: 1.1rem; border: 1px solid var(--hi);
-  background: color-mix(in srgb, var(--paper) 82%, transparent); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  box-shadow: 0 24px 48px -24px var(--berry);
-}
-.nav.hovering .nav-drop { visibility: visible; opacity: 1; transform: translate(var(--pill-x, 0), 0) scale(1); transition: opacity .2s ease, transform .35s var(--spring), visibility 0s; }
-.nav-drop a { display: grid; gap: .1rem; padding: .55rem .8rem; border-radius: .8rem; text-transform: none; letter-spacing: 0; font-size: .85rem; }
-.nav-drop a strong { color: var(--ink); font-weight: 650; }
-.nav-drop a span { color: var(--ink-2); font-size: .75rem; font-weight: 450; }
-.nav-drop a::after { display: none; }
-.nav-drop a:hover, .nav-drop a:focus-visible { background: color-mix(in srgb, var(--berry) 12%, transparent); transform: none; }
-@media (prefers-reduced-motion: reduce) { .nav-pill { transition: opacity .01s; } .nav-drop, .nav.hovering .nav-drop { transition: none; transform: translate(var(--pill-x, 0), 0); } }
-@media (max-width: 1240px) { .nav a { padding-inline: .6rem; letter-spacing: .05em; } }
-/* Below 900px the six links no longer fit beside Log in + theme (measured: 880px); the footer and home list them all. */
-@media (max-width: 900px) { .nav { display: none; } .hd { justify-content: space-between; } }
-@media (prefers-reduced-motion: reduce) { .hd, .hd .logo, .nav a, .nav a::after { transition: none; } }
+/* The account button and theme toggle sit on the right; there are no header links. */
+.hd .acct { margin-left: auto; }
+@media (prefers-reduced-motion: reduce) { .hd, .hd .logo { transition: none; } }
 
 /* ---------- Glass surfaces ---------- */
 .drop, .panel, .row {
@@ -867,8 +828,6 @@ main { position: relative; }
 .hd > * { min-width: 0; }
 .hd .logo, #theme { flex-shrink: 0; }
 .acct { min-width: 0; }
-/* Logged in, the email pill is wider than Log in: below 1060px the links would overlap it (measured: 1010px), so drop them (home lists every tool). */
-@media (max-width: 1060px) { .hd:has(.acct-btn) .nav { display: none; } .hd:has(.acct-btn) .acct { margin-left: auto; } }
 @media (max-width: 480px) {
   .hd { gap: .5rem; }
   .acct { margin-right: 0; flex: 0 1 auto; }
@@ -888,7 +847,6 @@ a.tcard:hover { transform: translateY(-1px); box-shadow: 0 4px 14px -4px var(--s
 .btn:hover { transform: none; box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--berry) 45%, transparent); }
 .btn::before { display: none; }
 .st-n { width: 2.2rem; height: 2.2rem; font-size: 1rem; font-weight: 700; animation: none; }
-.nav a::after { height: 2px; }
 
 /* ---------- Home: usage totals under the tools ("1,234 files uploaded — 2.1 GB of data processed") ---------- */
 .statsband { margin: clamp(3rem, 7vw, 5rem) auto 1rem; padding: 2rem 1rem; max-width: 60rem; text-align: center; border-top: 1px solid var(--line); }
@@ -913,9 +871,6 @@ a.tcard:hover { transform: translateY(-1px); box-shadow: 0 4px 14px -4px var(--s
 .hdrop-s { margin: 0 0 1.1rem; color: var(--mute); }
 .hpick { display: inline-flex; align-items: center; gap: .5rem; padding-inline: 1.4rem; }
 .hpick .ico { width: 1.15rem; height: 1.15rem; stroke-width: 2.2; }
-.hquota { margin: 1rem 0 0; color: var(--mute); font-size: .9rem; }
-.hquota a { color: var(--berry); font-weight: 600; }
-.hquota.out { color: var(--ink-2); }
 
 .ico { width: 1.2rem; height: 1.2rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 

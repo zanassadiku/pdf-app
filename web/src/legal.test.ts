@@ -26,13 +26,13 @@ describe('legal pages', () => {
     expect(text).toContain('within 1 hour, or within 24 hours if you are logged in');
     expect(text).toContain('up to 30 days');
     expect(text).toContain('removed after 30 days');
-    expect(text).toContain('within 2 days');
+    expect(text).toContain('within a few minutes');
     expect(text).toContain('delete your account');
   });
 
-  it('the terms mention the free daily limit and account deletion', () => {
+  it('the terms say there is no daily limit and mention account deletion', () => {
     const text = renderLegalPage('terms').textContent!;
-    expect(text).toContain('5 free conversions a day');
+    expect(text).toContain('no daily limit');
     expect(text).toContain('delete your account at any time');
   });
 });

@@ -18,7 +18,6 @@ from app.api_common import BUSY, JobId, CHUNK, check_capacity, content_dispositi
 from app.config import Settings, get_settings
 from app.session import current_user, require_same_origin
 from app.deps import get_enqueue, get_redis, rate_limit
-from app.quota import GuestQuota, guest_quota, status_for as quota_status
 from app.converters.images import MAX_DPI
 from app.converters import data as data_mod, documents as documents_mod, images as images_mod, media as media_mod
 from app.converters.media import MAX_GIF_FPS, MAX_GIF_WIDTH
@@ -149,14 +148,6 @@ def health() -> dict:
     return {"status": "ok"}
 
 
-@router.get("/quota")
-def guest_quota_status(request: Request, response: Response, r: Redis = Depends(get_redis),
-                       settings: Settings = Depends(get_settings), user=Depends(current_user)) -> dict:
-    """Today's free conversions for a visitor who is not logged in ({"limit": null} once logged in)."""
-    response.headers["Cache-Control"] = "no-store"
-    return quota_status(request, r, settings, user)
-
-
 @router.get("/stats")
 def site_stats(response: Response, settings: Settings = Depends(get_settings)) -> dict:
     """Files converted and bytes processed since the first job (only the two totals, nothing per file)."""
@@ -212,7 +203,6 @@ def create_job(
     r: Redis = Depends(get_redis),
     enqueue=Depends(get_enqueue),
     user=Depends(current_user),
-    quota: GuestQuota = Depends(guest_quota),
 ) -> dict:
     target = ALIASES.get(target.lower(), target.lower())
     if target not in FORMATS:
@@ -268,7 +258,6 @@ def create_job(
             except Exception:
                 log.exception("could not remove job record %s", job_id)
             raise HTTPException(status_code=503, detail="Conversion service is busy. Please try again.") from None
-        quota.consume()
         if user is not None:
             remember(settings, user, job_id, file.filename or "", f"{src_fmt.upper()} to {target.upper()}", limits.ttl_seconds)
     except BaseException:

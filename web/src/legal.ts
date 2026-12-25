@@ -8,7 +8,7 @@ export const LAST_UPDATED = '25 December 2026';
 type Section = [title: string, paragraphs: string[]];
 
 // Keep these in step with the backend: job_ttl_seconds (1 h), user_job_ttl_seconds (24 h), session_days (30),
-// HISTORY_PRUNE_AFTER (30 days), the guest quota key (2 days) and the 5-a-day guest limit.
+// HISTORY_PRUNE_AFTER (30 days), and the per-minute rate-limit key (about a minute).
 const TERMS: Section[] = [
   ['Using Convertly', [
     'Convertly is a free online service for converting files. By using it you agree to these terms.',
@@ -18,7 +18,7 @@ const TERMS: Section[] = [
     'Only upload files you own or are allowed to use. Do not upload anything illegal, harmful, or that contains malware.',
   ]],
   ['Limits', [
-    'Without an account you get 5 free conversions a day. With a free account conversions are unlimited and larger files are allowed.',
+    'There is no daily limit on conversions. Files have a maximum size, and a free account allows larger files.',
     'We may change these limits, for example to keep the service running smoothly for everyone.',
   ]],
   ['Accounts', [
@@ -54,7 +54,7 @@ const PRIVACY: Section[] = [
     'When you are logged in, My account shows the names of the files you converted and when. Only you can see this list. Entries are removed after 30 days.',
   ]],
   ['IP address', [
-    'We use your IP address to count the 5 free conversions a day and to protect the service from abuse. It is kept only in temporary memory and removed automatically within 2 days.',
+    'We use your IP address only to protect the service from abuse, by limiting how many conversions can start per minute. It is kept only in temporary memory and removed automatically within a few minutes.',
   ]],
   ['Counter', [
     'The site shows how many files have been converted in total. This is just a number: it does not record who uploaded what.',
