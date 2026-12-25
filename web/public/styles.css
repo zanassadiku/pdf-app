@@ -473,15 +473,14 @@ a.tcard:active { transform: translateY(0) scale(.98); transition-duration: .12s;
    On wide screens it sits at the far left of the page, in line with the logo; on narrow screens it stays above the content. */
 .back {
   display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: .25rem 0 1.2rem; padding: 0;
-  border: 1px solid var(--line); border-radius: 999px; background: var(--card);
-  color: var(--ink-2); font-size: .9rem; font-weight: 600; letter-spacing: .01em; text-decoration: none;
+  border: 0; border-radius: 8px; background: none;
+  color: var(--ink-2); font-size: 1.5rem; line-height: 1; text-decoration: none;
+  transition: color .15s;
 }
-.back::before {
-  content: "←"; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%;
-  background: color-mix(in srgb, var(--berry) 14%, transparent); color: var(--berry); font-size: 1rem; line-height: 1;
-}
-.back:hover::before { background: color-mix(in srgb, var(--berry) 24%, transparent); }
+.back::before { content: "←"; }
+.back:hover { color: var(--berry); }
 .back:focus-visible { outline: 2px solid var(--berry); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .back { transition: none; } }
 main { position: relative; }
 @media (min-width: 1100px) {
   .back { position: absolute; z-index: 2; top: 1.5rem; left: max(clamp(1.25rem, 5vw, 5rem), env(safe-area-inset-left)); margin: 0; }
