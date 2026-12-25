@@ -54,7 +54,7 @@ describe('explainer on the How it works page', () => {
   });
   it('lists the four reasons, including iPhone', () => {
     const a = about(renderHowPage());
-    expect([...a.querySelectorAll('.why .tt')].map(t => t.textContent)).toEqual(['Free', 'Private', 'Many formats', 'Any device']);
+    expect([...a.querySelectorAll('.reasons strong')].map(t => t.textContent)).toEqual(['Free', 'Private', 'Many formats', 'Any device']);
     expect(a.textContent).toContain('iPhone');
   });
   it('labels its headings for screen readers', () => {

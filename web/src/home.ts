@@ -34,11 +34,8 @@ function about(): HTMLElement {
     li.style.setProperty('--i', String(i));
     return li;
   }));
-  const why = h('div', { class: 'tgrid why' }, ...WHY.map(([t, b], i) => {
-    const c = h('div', { class: 'tcard acard' }, h('span', { class: 'tt' }, t), h('span', { class: 'tb' }, b));
-    c.style.setProperty('--i', String(i));
-    return c;
-  }));
+  const why = h('ul', { class: 'reasons' }, ...WHY.map(([t, b]) =>
+    h('li', {}, h('strong', {}, t), h('span', {}, b))));
   return h('section', { class: 'about' },
     block('about-how', 'How it works', steps),
     block('about-why', 'Why Convertly', why));
