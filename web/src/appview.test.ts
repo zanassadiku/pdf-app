@@ -13,7 +13,7 @@ function setup() {
   const ch1 = document.createElement('h1'); convertEl.append(ch1);
   mainEl.append(appEl, convertEl); document.body.append(outside, mainEl);
   scrollTop = vi.fn();
-  const auth = { me: ANON_ME, finish: vi.fn(), api: { login: vi.fn(), signup: vi.fn(), updateName: vi.fn(), logout: vi.fn(), deleteAccount: vi.fn(), fetchHistory: vi.fn(async () => []), deleteJob: vi.fn() } };
+  const auth = { me: ANON_ME, finish: vi.fn(), api: { login: vi.fn(), signup: vi.fn(), updateName: vi.fn(), logout: vi.fn(), deleteAccount: vi.fn(), fetchHistory: vi.fn(async () => []), deleteJob: vi.fn(), forgotPassword: vi.fn(), resetPassword: vi.fn() } };
   return createAppView({ doc: document, appView: appEl, convertView: convertEl, mainEl, scrollTop: scrollTop as () => void, auth });
 }
 const focused = () => document.activeElement;
@@ -87,6 +87,14 @@ describe('account routes', () => {
   it('renders the signup page', () => {
     const v = setup(); go(v, { name: 'signup' });
     expect(h1()!.textContent).toBe('Create your account');
+  });
+  it('renders the forgot and reset pages, keeping the token out of the title', () => {
+    const v = setup(); go(v, { name: 'forgot' });
+    expect(h1()!.textContent).toBe('Forgot your password?');
+    expect(document.title).toBe('Forgot password · Convertly');
+    go(v, { name: 'reset', token: 'secretToken_0123456789' });
+    expect(h1()!.textContent).toBe('Set a new password');
+    expect(document.title).toBe('Set a new password · Convertly');
   });
   it('redirects the account page to login when logged out', () => {
     window.location.hash = '#/account';

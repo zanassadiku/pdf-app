@@ -775,6 +775,7 @@ main { position: relative; }
 .authcard { display: grid; gap: 1rem; }
 .authform { display: grid; gap: .9rem; }
 .authform .opt input { width: 100%; }
+.authform .forgot { justify-self: end; margin-top: -.4rem; font-size: .85rem; }
 .form-err {
   display: grid; gap: .3rem; margin: 0; padding: .8rem 1rem; border: 1px solid color-mix(in srgb, var(--berry) 40%, var(--line));
   border-left: 4px solid var(--berry); border-radius: var(--r-sm); background: color-mix(in srgb, var(--berry) 9%, var(--card));

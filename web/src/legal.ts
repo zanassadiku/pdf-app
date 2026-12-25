@@ -51,6 +51,7 @@ const PRIVACY: Section[] = [
   ['Account (optional)', [
     'If you create an account we store your name, your email address and your password. The password is stored only as a secure hash, never as plain text.',
     'When you log in we set one cookie that keeps you logged in for up to 30 days.',
+    'If you ask to reset your password, we send one email to your address, through our email provider, with a link that works for 30 minutes and can be used once.',
   ]],
   ['File history', [
     'When you are logged in, My account shows the names of the files you converted, the formats and when. Only you can see this list. Entries are removed after 30 days. The files themselves are still deleted within 1 hour.',

@@ -37,6 +37,16 @@ services:
     environment:
       <<: *converter-env
       TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-172.30.0.10}
+      # Password reset email. Set here, not in x-converter-env: only api sends mail, and the
+      # worker (which opens untrusted files) must never hold the SMTP password.
+      CONVERTER_PUBLIC_URL: ${CONVERTER_PUBLIC_URL:-}
+      CONVERTER_SMTP_HOST: ${CONVERTER_SMTP_HOST:-}
+      CONVERTER_SMTP_PORT: ${CONVERTER_SMTP_PORT:-587}
+      CONVERTER_SMTP_USER: ${CONVERTER_SMTP_USER:-}
+      CONVERTER_SMTP_PASSWORD: ${CONVERTER_SMTP_PASSWORD:-}
+      CONVERTER_SMTP_FROM: ${CONVERTER_SMTP_FROM:-}
+      CONVERTER_SMTP_SECURITY: ${CONVERTER_SMTP_SECURITY:-starttls}
+      CONVERTER_RESET_TTL_SECONDS: ${CONVERTER_RESET_TTL_SECONDS:-1800}
       # Upload spool on a DISK volume: a 200 MB upload must not count against the api's RAM limit.
       TMPDIR: /spool
     volumes: [data:/data, spool:/spool, accounts:/accounts, stats:/stats:ro]
@@ -45,7 +55,9 @@ services:
     mem_limit: 512m
     cpus: 1
     pids_limit: 256
-    networks: [backend]          # reachable only through the web (nginx) service
+    # Still reachable only through the web (nginx) service: nothing is published. `mail` is there
+    # because `backend` is internal and sending the reset email needs a way out.
+    networks: [backend, mail]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
       interval: 15s
@@ -152,6 +164,7 @@ networks:
     internal: true
     ipam:
       config: [{ subnet: 172.30.0.0/24 }]
+  mail: {}                      # NOT internal: api -> SMTP server
   tunnel:                       # NOT internal: cloudflared needs outbound internet
     ipam:
       config: [{ subnet: 172.31.0.0/24 }]

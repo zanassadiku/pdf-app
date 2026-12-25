@@ -18,13 +18,22 @@ describe('parseHash', () => {
     ['#/signup', { name: 'signup' }],
     ['#/account', { name: 'account' }],
     ['#/login/x', { name: 'notfound' }],
+    ['#/forgot', { name: 'forgot' }],
+    ['#/forgot/x', { name: 'notfound' }],
+    ['#/reset/AbC_123-abcdefghij', { name: 'reset', token: 'AbC_123-abcdefghij' }],
+    ['#/reset', { name: 'notfound' }],
+    ['#/reset/', { name: 'notfound' }],
+    ['#/reset/short', { name: 'notfound' }],
+    [`#/reset/${'a'.repeat(129)}`, { name: 'notfound' }],
+    ['#/reset/abcdefghijklmnop/x', { name: 'notfound' }],
+    ['#/reset/abcdefghij<script>', { name: 'notfound' }],
   ];
   it.each(table)('%j', (hash, route) => expect(parseHash(hash)).toEqual(route));
 });
 
 describe('hashFor', () => {
   it('round-trips', () => {
-    for (const r of [{ name: 'home' }, { name: 'convert' }, { name: 'how' }, { name: 'terms' }, { name: 'privacy' }, { name: 'login' }, { name: 'signup' }, { name: 'account' }] as Route[]) {
+    for (const r of [{ name: 'home' }, { name: 'convert' }, { name: 'how' }, { name: 'terms' }, { name: 'privacy' }, { name: 'login' }, { name: 'signup' }, { name: 'account' }, { name: 'forgot' }, { name: 'reset', token: 'x'.repeat(43) }] as Route[]) {
       expect(parseHash(hashFor(r))).toEqual(r);
     }
     expect(hashFor({ name: 'home' })).toBe('#/');

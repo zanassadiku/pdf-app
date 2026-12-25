@@ -61,6 +61,8 @@ export async function fetchMe(): Promise<Me> {
 }
 export const signup = async (email: string, password: string, name: string) => (await call<{ user: User }>('POST', '/api/auth/signup', { name, email, password })).user;
 export const login = async (email: string, password: string) => (await call<{ user: User }>('POST', '/api/auth/login', { email, password })).user;
+export const forgotPassword = async (email: string) => { await call<{ ok: true }>('POST', '/api/auth/forgot', { email }); };
+export const resetPassword = async (token: string, password: string) => (await call<{ user: User }>('POST', '/api/auth/reset', { token, password })).user;
 export const logout = () => call<void>('POST', '/api/auth/logout');
 export const updateName = async (name: string) => (await call<{ user: User }>('PATCH', '/api/auth/account', { name })).user;
 export const deleteAccount = (password: string) => call<void>('DELETE', '/api/auth/account', { password });

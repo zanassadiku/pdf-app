@@ -42,6 +42,11 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+CREATE TABLE IF NOT EXISTS password_resets (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS job_history (
   job_id TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -238,6 +243,56 @@ def purge_sessions(path: Path) -> int:
 def delete_user(path: Path, user_id: int) -> None:
     with connect(path) as conn:
         conn.execute("DELETE FROM users WHERE id = ?", (user_id,))  # sessions and history cascade
+
+
+# ---------------------------------------------------------------- password resets
+@contextmanager
+def _transaction(conn: sqlite3.Connection):
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    conn.execute("COMMIT")
+
+
+def create_reset_token(path: Path, user_id: int, ttl_seconds: float) -> str:
+    """A new single-use token; the user's earlier ones stop working and expired rows are purged."""
+    token = secrets.token_urlsafe(32)
+    now = time.time()
+    with connect(path) as conn, _transaction(conn):
+        conn.execute("DELETE FROM password_resets WHERE user_id = ? OR expires_at <= ?", (user_id, now))
+        conn.execute(
+            "INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
+            (_token_hash(token), user_id, now + ttl_seconds),
+        )
+    return token
+
+
+def user_for_reset_token(path: Path, token: str) -> User | None:
+    with connect(path) as conn:
+        row = conn.execute(
+            "SELECT u.id, u.email, u.password_hash, u.name FROM password_resets p JOIN users u ON u.id = p.user_id "
+            "WHERE p.token_hash = ? AND p.expires_at > ?",
+            (_token_hash(token), time.time()),
+        ).fetchone()
+    return _user(row)
+
+
+def reset_password(path: Path, user_id: int, token: str, password_hash: str) -> bool:
+    """Consume the token, set the password and end every session, all or nothing. False if the token is no longer good."""
+    with connect(path) as conn, _transaction(conn):
+        used = conn.execute(
+            "DELETE FROM password_resets WHERE token_hash = ? AND user_id = ? AND expires_at > ?",
+            (_token_hash(token), user_id, time.time()),
+        ).rowcount
+        if not used:
+            return False
+        conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, user_id))
+        conn.execute("DELETE FROM password_resets WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+    return True
 
 
 # ---------------------------------------------------------------- history

@@ -145,9 +145,17 @@ docker compose start api
 
 **Settings** (set in `.env` or the environment; `docker-compose.yml` passes them to api, worker and cleanup): `CONVERTER_COOKIE_SECURE` (`auto`, `true` or `false`; auto sets `Secure` only for https requests), `CONVERTER_SESSION_DAYS` (30). Raising `CONVERTER_MAX_UPLOAD_MB` also needs `client_max_body_size` raised in `web/nginx.conf` (line 26, currently 209723392 = 200 MiB + overhead), otherwise nginx rejects the upload first; keep the two in sync.
 
+**Email settings** (for password reset; `docker-compose.yml` passes them to `api` only): `CONVERTER_PUBLIC_URL` (the site's address, e.g. `https://convert.example.com`, used in the emailed link), `CONVERTER_SMTP_HOST`, `CONVERTER_SMTP_PORT` (587), `CONVERTER_SMTP_USER`, `CONVERTER_SMTP_PASSWORD`, `CONVERTER_SMTP_FROM` (the sender address), `CONVERTER_SMTP_SECURITY` (`starttls`, `ssl` or `none`), `CONVERTER_RESET_TTL_SECONDS` (1800). Either of these works:
+
+- **Resend:** host `smtp.resend.com`, port 587, user `resend`, password = your API key. Set `CONVERTER_SMTP_FROM` to an address on a domain you verified with Resend.
+- **Gmail:** host `smtp.gmail.com`, port 587, user = your Gmail address, password = an app password (not your normal one).
+
+To send mail, `api` is also on the `mail` network, which has outbound internet.
+
 **Honest limits.**
 
-- There is no password reset and no email check. Anyone can sign up with someone else's address.
+- **Forgot password** emails a reset link that works once, for 30 minutes; using it sets the new password and logs out every other session. It needs `CONVERTER_PUBLIC_URL` and the SMTP settings; without them nothing is sent and the link is only written to the `api` log.
+- There is no email check at signup, so anyone can sign up with someone else's address (and that address's owner can then take the account over with a reset).
 - Signup reveals whether an email is already registered (login does not).
 - A login belongs to one address. A new tunnel URL means logging in again.
 - Job links still work for anyone who has them, for as long as the files are kept.

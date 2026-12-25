@@ -26,6 +26,7 @@ describe('legal pages', () => {
     expect(text).toContain('deleted automatically within 1 hour.');
     expect(text).not.toContain('24 hours');
     expect(text).toContain('up to 30 days');
+    expect(text).toContain('a link that works for 30 minutes and can be used once');
     expect(text).toContain('removed after 30 days');
     expect(text).toContain('within a few minutes');
     expect(text).toContain('delete your account');

@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api';
 import { ANON_ME, type HistoryJob } from './auth';
-import { renderAccountPage, renderAuthPage, when, type AuthPageDeps } from './authPages';
+import { renderAccountPage, renderAuthPage, renderForgotPage, renderResetPage, when, type AuthPageDeps } from './authPages';
 
 const flush = () => new Promise(r => setTimeout(r, 0));
 const meIn = { user: { id: 1, email: 'zana@example.com' }, limits: { max_upload_mb: 400, retention_hours: 24, rate_per_minute: 60 } };
@@ -14,7 +14,8 @@ function deps(over: Partial<AuthPageDeps['api']> = {}, me = ANON_ME): AuthPageDe
     finish: vi.fn(),
     api: {
       login: vi.fn(async () => ({})), signup: vi.fn(async () => ({})), updateName: vi.fn(async () => ({})), logout: vi.fn(async () => undefined),
-      deleteAccount: vi.fn(async () => undefined), fetchHistory: vi.fn(async () => [job()]), deleteJob: vi.fn(async () => undefined), ...over,
+      deleteAccount: vi.fn(async () => undefined), fetchHistory: vi.fn(async () => [job()]), deleteJob: vi.fn(async () => undefined),
+      forgotPassword: vi.fn(async () => undefined), resetPassword: vi.fn(async () => ({})), ...over,
     },
   };
 }
@@ -37,6 +38,10 @@ describe('login page', () => {
     expect(root.querySelector('a[href="#/signup"]')).not.toBeNull();
   });
 
+  it('links to the forgot-password page', () => {
+    expect(renderAuthPage('login', deps()).querySelector('a[href="#/forgot"]')!.textContent).toBe('Forgot password?');
+  });
+
   it('logs in and finishes on the home page', async () => {
     const d = deps();
     const root = renderAuthPage('login', d);
@@ -55,7 +60,7 @@ describe('login page', () => {
     submit(root);
     await flush();
     expect(d.finish).toHaveBeenCalledWith('#/account');
-    for (const evil of ['//evil.example', 'https://evil.example', 'javascript:alert(1)', '#/login', '#/nope', '#/t/a b']) {
+    for (const evil of ['//evil.example', 'https://evil.example', 'javascript:alert(1)', '#/login', '#/forgot', '#/reset/abcdefghijklmnop', '#/nope', '#/t/a b']) {
       sessionStorage.setItem('cv_return', evil);
       const d2 = deps();
       const r2 = renderAuthPage('login', d2);
@@ -132,10 +137,11 @@ describe('signup page', () => {
     expect(root.querySelector('[role="alert"]')!.textContent).toBe('Enter your name (up to 60 characters).');
   });
 
-  it('warns that there is no password reset, uses new-password and rejects a short password locally', async () => {
+  it('uses new-password, rejects a short password locally and has no forgot link', async () => {
     const d = deps();
     const root = renderAuthPage('signup', d);
-    expect(root.textContent).toContain('no password reset');
+    expect(root.textContent).not.toContain('no password reset');
+    expect(root.querySelector('a[href="#/forgot"]')).toBeNull();
     expect(root.querySelector('input[type="password"]')!.getAttribute('autocomplete')).toBe('new-password');
     fill(root, 'a@b.co', 'short');
     submit(root);
@@ -152,6 +158,95 @@ describe('signup page', () => {
     await flush();
     expect(d.api.signup).toHaveBeenCalledWith('a@b.co', 'longenough1', 'Zana Sadiku');
     expect(d.finish).toHaveBeenCalledWith('#/');
+  });
+});
+
+describe('forgot password page', () => {
+  const email = (root: HTMLElement, v: string) => { (root.querySelector('input[type="email"]') as HTMLInputElement).value = v; };
+
+  it('renders a labelled, required email field and a back link', () => {
+    const root = renderForgotPage(deps());
+    expect(root.querySelector('h1')!.textContent).toBe('Forgot your password?');
+    expect(root.querySelector('a.back')).not.toBeNull();
+    const input = root.querySelector('input[type="email"]')!;
+    expect(input.getAttribute('autocomplete')).toBe('email');
+    expect(input.hasAttribute('required')).toBe(true);
+    expect(root.querySelector('button[type="submit"]')!.textContent).toBe('Send reset link');
+  });
+
+  it('sends the email once, then replaces the form with a confirmation', async () => {
+    const d = deps();
+    const root = renderForgotPage(d);
+    document.body.replaceChildren(root);
+    email(root, ' a@b.co ');
+    submit(root);
+    expect((root.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
+    await flush();
+    expect(d.api.forgotPassword).toHaveBeenCalledWith('a@b.co');
+    expect(root.querySelector('form')).toBeNull();
+    expect(root.textContent).toContain("If an account exists for a@b.co, we've sent a link to reset your password. It works for 30 minutes.");
+    expect(document.activeElement).toBe(root.querySelector('[role="status"]'));
+    expect(root.querySelector('.authcard a[href="#/login"]')).not.toBeNull();
+  });
+
+  it('shows the server message and keeps the form', async () => {
+    const d = deps({ forgotPassword: vi.fn(async () => { throw new ApiError(429, 'Too many tries. Wait a minute.'); }) });
+    const root = renderForgotPage(d);
+    email(root, 'a@b.co');
+    submit(root);
+    await flush();
+    expect(root.querySelector('[role="alert"]')!.textContent).toBe('Too many tries. Wait a minute.');
+    expect((root.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('does not call the server without an email', () => {
+    const d = deps();
+    const root = renderForgotPage(d);
+    submit(root);
+    expect(d.api.forgotPassword).not.toHaveBeenCalled();
+    expect(root.querySelector('[role="alert"]')!.textContent).toBe('Enter your email.');
+  });
+});
+
+describe('reset password page', () => {
+  const token = 't'.repeat(43);
+  const type = (root: HTMLElement, v: string) => { (root.querySelector('input[type="password"]') as HTMLInputElement).value = v; };
+
+  it('saves the new password and finishes on the account page', async () => {
+    const d = deps();
+    const root = renderResetPage(token, d);
+    expect(root.querySelector('h1')!.textContent).toBe('Set a new password');
+    expect(root.querySelector('input[type="password"]')!.getAttribute('autocomplete')).toBe('new-password');
+    type(root, 'longenough1');
+    submit(root);
+    await flush();
+    expect(d.api.resetPassword).toHaveBeenCalledWith(token, 'longenough1');
+    expect(d.finish).toHaveBeenCalledWith('#/account');
+  });
+
+  it('rejects a short password locally', () => {
+    const d = deps();
+    const root = renderResetPage(token, d);
+    type(root, 'short');
+    submit(root);
+    expect(d.api.resetPassword).not.toHaveBeenCalled();
+    expect(root.querySelector('[role="alert"]')!.textContent).toContain('8');
+  });
+
+  it.each([
+    ['This reset link is invalid or has expired. Ask for a new one.', true],
+    ['That password is too common.', false],
+  ])('400 "%s": offers a new link only for a dead link', async (msg, offers) => {
+    const d = deps({ resetPassword: vi.fn(async () => { throw new ApiError(400, msg); }) });
+    const root = renderResetPage(token, d);
+    type(root, 'longenough1');
+    submit(root);
+    await flush();
+    const alert = root.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain(msg);
+    expect(!!alert.querySelector('a[href="#/forgot"]')).toBe(offers);
+    expect(d.finish).not.toHaveBeenCalled();
+    expect((root.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(false);
   });
 });
 

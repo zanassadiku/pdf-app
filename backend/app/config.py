@@ -30,6 +30,16 @@ class Settings(BaseSettings):
     login_lock_seconds: int = 900
     auth_attempts_per_hour: int = 20
 
+    # --- password reset by email (sent only when both smtp_host and public_url are set) ---
+    public_url: str = ""  # the site's own address, used in emailed links
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_security: str = "starttls"  # "starttls", "ssl" or "none"
+    reset_ttl_seconds: int = 1800
+
     @property
     def offered_outputs(self) -> frozenset[str] | None:
         """The allowed output formats, or None when every route is offered."""

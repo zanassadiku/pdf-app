@@ -7,7 +7,7 @@ import { createView } from './ui';
 import { createAppView } from './appview';
 import { createRouter } from './router';
 import { initHeader } from './header';
-import { ANON_ME, deleteAccount, deleteJob, fetchHistory, fetchMe, login, logout, signup, updateName } from './auth';
+import { ANON_ME, deleteAccount, deleteJob, fetchHistory, fetchMe, forgotPassword, login, logout, resetPassword, signup, updateName } from './auth';
 import { renderAccountControl } from './authHeader';
 import { trackDepth, wireBack } from './backLink';
 import { fetchStats } from './stats';
@@ -105,7 +105,7 @@ void (async () => {
     fetchStats, home: { onFiles: openInConverter }, scrollTop: () => window.scrollTo(0, 0),
     auth: {
       me,
-      api: { login, signup, logout, updateName, deleteAccount, fetchHistory, deleteJob },
+      api: { login, signup, logout, updateName, deleteAccount, fetchHistory, deleteJob, forgotPassword, resetPassword },
       finish: (hash: string) => { window.location.hash = hash; window.location.reload(); },
     },
   });

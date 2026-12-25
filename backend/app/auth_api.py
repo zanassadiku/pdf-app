@@ -3,11 +3,11 @@ import logging
 import sqlite3
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from redis import Redis
 
-from app import accounts
+from app import accounts, mailer
 from app.config import Settings, get_settings
 from app.deps import get_redis, rate_key_for
 from app.limits import limits_for
@@ -20,6 +20,8 @@ TOO_MANY = "Too many attempts. Try again later."
 BAD_LOGIN = "Wrong email or password."
 # Sign-up already says when an email is taken, so login may say when it is not; attempts stay capped per IP.
 NO_ACCOUNT = "There's no account with this email."
+PASSWORD_RULE = "Use a password of 8 to 128 characters."
+BAD_RESET = "This reset link is invalid or has expired. Ask for a new one."
 
 
 class Credentials(BaseModel):
@@ -29,6 +31,15 @@ class Credentials(BaseModel):
 
 class SignupBody(Credentials):
     name: str = Field(default="", max_length=1024)
+
+
+class ForgotBody(BaseModel):
+    email: str = Field(max_length=1024)
+
+
+class ResetBody(BaseModel):
+    token: str = Field(max_length=1024)
+    password: str = Field(max_length=1024)
 
 
 class NameBody(BaseModel):
@@ -107,7 +118,7 @@ def signup(
     if email is None:
         raise HTTPException(status_code=422, detail="Enter a valid email address.")
     if not accounts.password_ok(body.password):
-        raise HTTPException(status_code=422, detail="Use a password of 8 to 128 characters.")
+        raise HTTPException(status_code=422, detail=PASSWORD_RULE)
     try:
         pw_hash = accounts.hash_password(body.password)
     except accounts.Busy:
@@ -138,6 +149,67 @@ def login(
         raise HTTPException(status_code=401, detail=BAD_LOGIN)
     r.delete(f"auth:fail:{_email_key(email)}")
     accounts.purge_sessions(settings.accounts_db_path)
+    _start_session(response, request, settings, user)
+    return {"user": _public_user(user)}
+
+
+def _guard_reset_emails(r: Redis, settings: Settings, email: str) -> None:
+    """Cap the reset requests for one address, registered or not, so nobody's inbox can be flooded from many IPs."""
+    key = f"auth:forgot:{_email_key(email)}:{int(time.time() // 3600)}"
+    pipe = r.pipeline(transaction=True)
+    pipe.incr(key)
+    pipe.expire(key, 3700)
+    if pipe.execute()[0] > settings.auth_attempts_per_hour:
+        raise HTTPException(status_code=429, detail=TOO_MANY)
+
+
+def _send_reset(settings: Settings, email: str) -> None:
+    """Runs after the response, so its timing says nothing about whether the account exists."""
+    try:
+        user = accounts.get_user_by_email(settings.accounts_db_path, email)
+        if user is None:
+            return
+        token = accounts.create_reset_token(settings.accounts_db_path, user.id, settings.reset_ttl_seconds)
+    except sqlite3.Error:
+        log.warning("could not create a password reset token")
+        return
+    mailer.send_password_reset(settings, user.id, user.email, token)
+
+
+@router.post("/forgot", status_code=202)
+def forgot(
+    body: ForgotBody, request: Request, background: BackgroundTasks,
+    settings: Settings = Depends(get_settings), r: Redis = Depends(get_redis),
+) -> dict:
+    _guard(request, r, settings, "")  # not the login lock: a locked-out user may well need a reset
+    email = accounts.normalize_email(body.email)
+    if email is not None:
+        _guard_reset_emails(r, settings, email)
+        background.add_task(_send_reset, settings, email)
+    return {"ok": True}
+
+
+@router.post("/reset")
+def reset(
+    body: ResetBody, request: Request, response: Response,
+    settings: Settings = Depends(get_settings), r: Redis = Depends(get_redis),
+) -> dict:
+    _guard(request, r, settings, "")
+    try:
+        user = accounts.user_for_reset_token(settings.accounts_db_path, body.token)
+    except UnicodeEncodeError:  # lone surrogates in the JSON
+        user = None
+    if user is None:
+        raise HTTPException(status_code=400, detail=BAD_RESET)
+    if not accounts.password_ok(body.password):
+        raise HTTPException(status_code=400, detail=PASSWORD_RULE)
+    try:
+        pw_hash = accounts.hash_password(body.password)
+    except accounts.Busy:
+        raise HTTPException(status_code=429, detail=TOO_MANY) from None
+    if not accounts.reset_password(settings.accounts_db_path, user.id, body.token, pw_hash):
+        raise HTTPException(status_code=400, detail=BAD_RESET)
+    r.delete(f"auth:fail:{_email_key(user.email)}", f"auth:lock:{_email_key(user.email)}")
     _start_session(response, request, settings, user)
     return {"user": _public_user(user)}
 

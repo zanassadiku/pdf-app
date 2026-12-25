@@ -1,5 +1,5 @@
 import { backLink } from './backLink';
-import { renderAccountPage, renderAuthPage, type AuthPageDeps } from './authPages';
+import { renderAccountPage, renderAuthPage, renderForgotPage, renderResetPage, type AuthPageDeps } from './authPages';
 import { h } from './dom';
 import { focusHeading, focusNeedsRestore } from './focus';
 import { renderHome, renderHowPage, type HomeDeps } from './home';
@@ -51,6 +51,12 @@ export function createAppView(d: AppViewDeps) {
     } else if (route.name === 'login' || route.name === 'signup') {
       appView.append(renderAuthPage(route.name, d.auth));
       doc.title = `${route.name === 'login' ? 'Log in' : 'Create account'} · Convertly`;
+    } else if (route.name === 'forgot') {
+      appView.append(renderForgotPage(d.auth));
+      doc.title = 'Forgot password · Convertly';
+    } else if (route.name === 'reset') {
+      appView.append(renderResetPage(route.token, d.auth));
+      doc.title = 'Set a new password · Convertly';
     } else if (route.name === 'account') {
       if (!d.auth.me.user) { rememberReturn('#/account'); doc.defaultView!.location.hash = '#/login'; return; }
       appView.append(renderAccountPage(d.auth));
