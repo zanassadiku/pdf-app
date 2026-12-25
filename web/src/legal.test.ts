@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { LAST_UPDATED, renderLegalPage } from './legal';
+import { renderLegalPage } from './legal';
 import { hashFor, parseHash } from './router';
 
 describe('legal routes', () => {
@@ -11,10 +11,10 @@ describe('legal routes', () => {
 });
 
 describe('legal pages', () => {
-  it.each([['terms', 'Terms & Conditions'], ['privacy', 'Privacy Policy']] as const)('%s: one h1, the date, a back link, labelled sections', (page, title) => {
+  it.each([['terms', 'Terms & Conditions'], ['privacy', 'Privacy Policy']] as const)('%s: one h1, no date, a back link, labelled sections', (page, title) => {
     const el = renderLegalPage(page);
     expect([...el.querySelectorAll('h1')].map(x => x.textContent)).toEqual([title]);
-    expect(el.textContent).toContain(`Last updated: ${LAST_UPDATED}`);
+    expect(el.textContent).not.toContain('Last updated');
     expect(el.querySelector('a.back')).not.toBeNull();
     const sections = [...el.querySelectorAll<HTMLElement>('section.legal-s')];
     expect(sections.length).toBeGreaterThan(4);
@@ -34,6 +34,9 @@ describe('legal pages', () => {
   it('the terms say there is no daily limit and mention account deletion', () => {
     const text = renderLegalPage('terms').textContent!;
     expect(text).toContain('no daily limit');
+    expect(text).toContain('up to 200 MB');
+    expect(text).toContain('the same for everyone');
+    expect(text).toContain('It only adds a history');
     expect(text).toContain('delete your account at any time');
   });
 });
