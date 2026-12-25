@@ -18,17 +18,17 @@ const block = (id: string, title: string, ...body: HTMLElement[]) =>
   h('section', { class: 'about-block', 'aria-labelledby': id }, h('h2', { class: 'lede', id }, title), ...body);
 
 /** The "How it works" page: a heading, a short intro, the explainer, and a way to start converting. */
-export function renderHowPage(loggedIn: boolean): HTMLElement {
+export function renderHowPage(): HTMLElement {
   return h('div', { class: 'home how' }, backLink(),
     h('section', { class: 'hero' },
       h('h1', { class: 'headline' }, 'How ', h('em', {}, 'Convertly'), ' works'),
       h('p', { class: 'sub' }, 'Change a file into the format you need, in three easy steps.')),
-    about(loggedIn),
+    about(),
     h('p', { class: 'how-back' }, h('a', { class: 'btn ghost', href: hashFor({ name: 'convert' }) }, 'Start converting')));
 }
 
-/** "How it works / Why Convertly / Free account" explainer for the How it works page. */
-function about(loggedIn: boolean): HTMLElement {
+/** "How it works / Why Convertly" explainer for the How it works page. */
+function about(): HTMLElement {
   const steps = h('ol', { class: 'steps' }, ...STEPS.map(([t, b], i) => {
     const li = h('li', { class: 'step' }, h('span', { class: 'st-n', 'aria-hidden': 'true' }, String(i + 1)), h('span', { class: 'st-t' }, t), h('span', { class: 'st-b' }, b));
     li.style.setProperty('--i', String(i));
@@ -39,16 +39,9 @@ function about(loggedIn: boolean): HTMLElement {
     c.style.setProperty('--i', String(i));
     return c;
   }));
-  const cta = loggedIn
-    ? h('a', { class: 'btn ghost', href: hashFor({ name: 'account' }) }, 'Open my account')
-    : h('a', { class: 'btn', href: hashFor({ name: 'signup' }) }, 'Create account');
-  const account = h('div', { class: 'tcard acard perks' },
-    h('span', { class: 'tb' }, 'Log in to see a list of the files you converted.'),
-    cta);
   return h('section', { class: 'about' },
     block('about-how', 'How it works', steps),
-    block('about-why', 'Why Convertly', why),
-    block('about-acct', 'Free account (optional)', account));
+    block('about-why', 'Why Convertly', why));
 }
 
 // ---------------------------------------------------------------------------------------------

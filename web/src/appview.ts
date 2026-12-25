@@ -62,7 +62,7 @@ export function createAppView(d: AppViewDeps) {
       appView.append(renderAccountPage(d.auth));
       doc.title = 'My account · Convertly';
     } else if (route.name === 'how') {
-      appView.append(renderHowPage(!!d.auth.me.user));
+      appView.append(renderHowPage());
       doc.title = 'How it works · Convertly';
     } else if (route.name === 'terms' || route.name === 'privacy') {
       appView.append(renderLegalPage(route.name));

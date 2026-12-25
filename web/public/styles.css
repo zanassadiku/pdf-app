@@ -462,9 +462,6 @@ a.tcard:active { transform: translateY(0) scale(.98); transition-duration: .12s;
 .acard { min-height: 0; }
 .how-back { margin: 2.4rem 0 0; text-align: center; }
 .why { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
-.perks { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1.4rem; }
-.perks .tb { flex: 1 1 22rem; font-size: 1rem; }
-.perks .btn { margin-top: 0; }
 @supports (animation-timeline: view()) { /* fade in as the section scrolls into view */
   .about .step, .about .acard { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% cover 25%; animation-delay: 0s; }
 }

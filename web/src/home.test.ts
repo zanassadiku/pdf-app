@@ -49,26 +49,23 @@ describe('home upload card', () => {
 describe('explainer on the How it works page', () => {
   const about = (el: HTMLElement) => el.querySelector('section.about')!;
   it('explains how it works in three ordered steps', () => {
-    const steps = [...about(renderHowPage(false)).querySelectorAll('ol.steps > li')];
+    const steps = [...about(renderHowPage()).querySelectorAll('ol.steps > li')];
     expect(steps.map(li => li.querySelector('.st-t')!.textContent)).toEqual(['Choose a file', 'Pick a format', 'Download']);
   });
   it('lists the four reasons, including iPhone', () => {
-    const a = about(renderHowPage(false));
+    const a = about(renderHowPage());
     expect([...a.querySelectorAll('.why .tt')].map(t => t.textContent)).toEqual(['Free', 'Private', 'Many formats', 'Any device']);
     expect(a.textContent).toContain('iPhone');
   });
   it('labels its headings for screen readers', () => {
-    const a = about(renderHowPage(false));
-    expect([...a.querySelectorAll('h2')].map(h => h.textContent)).toEqual(['How it works', 'Why Convertly', 'Free account (optional)']);
+    const a = about(renderHowPage());
+    expect([...a.querySelectorAll('h2')].map(h => h.textContent)).toEqual(['How it works', 'Why Convertly']);
     for (const s of a.querySelectorAll('section[aria-labelledby]')) {
       expect(a.querySelector(`#${s.getAttribute('aria-labelledby')}`)).not.toBeNull();
     }
   });
-  it('shows Create account only to anonymous visitors', () => {
-    expect(about(renderHowPage(false)).querySelector('a[href="#/signup"]')!.textContent).toBe('Create account');
-    const inside = about(renderHowPage(true));
-    expect(inside.querySelector('a[href="#/signup"]')).toBeNull();
-    expect(inside.querySelector('a[href="#/account"]')!.textContent).toBe('Open my account');
+  it('has no account section', () => {
+    expect(about(renderHowPage()).querySelector('a[href="#/signup"], a[href="#/account"], .perks')).toBeNull();
   });
 });
 
@@ -78,14 +75,10 @@ describe('How it works page', () => {
     expect(hashFor({ name: 'how' })).toBe('#/how');
   });
   it('has one h1, the explainer, and a link to start converting', () => {
-    const el = renderHowPage(false);
+    const el = renderHowPage();
     expect(el.querySelectorAll('h1')).toHaveLength(1);
     expect(el.querySelector('h1')!.textContent).toBe('How Convertly works');
     expect(el.querySelector('section.about ol.steps')).not.toBeNull();
-    expect(el.querySelector('a[href="#/signup"]')).not.toBeNull();
     expect(el.querySelector('.how-back a')!.getAttribute('href')).toBe('#/convert');
-  });
-  it('hides Create account when logged in', () => {
-    expect(renderHowPage(true).querySelector('a[href="#/signup"]')).toBeNull();
   });
 });
