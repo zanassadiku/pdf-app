@@ -155,10 +155,31 @@ def site_stats(response: Response, settings: Settings = Depends(get_settings)) -
     return stats.read(settings.stats_db_path)
 
 
+def offered_targets(src: str, settings: Settings) -> list[str]:
+    """The outputs offered for `src`: the converter's routes, cut to `settings.output_formats` (popular formats only).
+    Intermediate hops are unaffected, so e.g. HEIC -> JPG still works through any route the converters use."""
+    allowed = settings.offered_outputs
+    routes = registry.targets_for(src)
+    if allowed is None:
+        return routes
+    return [t for t in routes if t in allowed and _sensible(src, t)]
+
+
+def _sensible(src: str, dst: str) -> bool:
+    """Same kind of file in and out, plus the usual crossovers: PDF to JPG/PNG, image to PDF, video to audio."""
+    a, b = FORMATS[src].category, FORMATS[dst].category
+    return (
+        a == b
+        or (src == "pdf" and dst in {"jpg", "png"})
+        or (a == "image" and dst == "pdf")
+        or (a == "video" and b == "audio")
+    )
+
+
 @router.get("/formats")
 def formats(settings: Settings = Depends(get_settings), user=Depends(current_user)) -> dict:
     limit = limits_for(user, settings).max_upload_bytes
-    targets = {fid: registry.targets_for(fid) for fid in FORMATS if registry.targets_for(fid)}
+    targets = {fid: t for fid in FORMATS if (t := offered_targets(fid, settings))}
     return {
         "formats": {f.id: {"category": f.category, "mime": f.mime, "lossy": f.lossy} for f in FORMATS.values()},
         "targets": targets,
@@ -174,9 +195,9 @@ def formats(settings: Settings = Depends(get_settings), user=Depends(current_use
 
 
 @router.get("/preview")
-def preview(source: str, target: str) -> dict:
+def preview(source: str, target: str, settings: Settings = Depends(get_settings)) -> dict:
     source, target = ALIASES.get(source.lower(), source.lower()), ALIASES.get(target.lower(), target.lower())
-    if source not in FORMATS or target not in registry.targets_for(source):
+    if source not in FORMATS or target not in offered_targets(source, settings):
         raise HTTPException(status_code=400, detail=f"We can't convert {source.upper()} to {target.upper()}.")
     return {"source_format": source, "target_format": target, "warnings": pipeline.preview_warnings(source, target)}
 
@@ -231,7 +252,7 @@ def create_job(
             raise HTTPException(status_code=422, detail="This file expands to an unreasonable size and was rejected.") from None
         if src_fmt is None:
             raise HTTPException(status_code=415, detail="We don't recognise this file type.")
-        if target not in registry.targets_for(src_fmt):
+        if target not in offered_targets(src_fmt, settings):
             raise HTTPException(
                 status_code=400, detail=f"We can't convert {src_fmt.upper()} to {target.upper()}."
             )

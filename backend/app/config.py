@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     min_free_disk_mb: int = 1024
     max_queue_length: int = 200
     stats_db_path: Path = Path("/stats/stats.db")  # site-wide totals for the home page
+    # Output formats the site offers (comma-separated), so each file shows a short list. Empty = every route.
+    # Any known format is still accepted as an input.
+    output_formats: str = "pdf,docx,txt,jpg,png,webp,mp3,wav,mp4,xlsx,csv"
 
     # --- optional accounts ---
     accounts_db_path: Path = Path("/accounts/accounts.db")
@@ -29,6 +32,12 @@ class Settings(BaseSettings):
     login_max_failures: int = 5
     login_lock_seconds: int = 900
     auth_attempts_per_hour: int = 20
+
+    @property
+    def offered_outputs(self) -> frozenset[str] | None:
+        """The allowed output formats, or None when every route is offered."""
+        ids = frozenset(x.strip().lower() for x in self.output_formats.split(",") if x.strip())
+        return ids or None
 
     @property
     def job_timeout_seconds(self) -> int:

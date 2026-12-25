@@ -15,6 +15,7 @@ def settings(tmp_path):
         rate_limit_per_minute=1000,
         accounts_db_path=tmp_path / "accounts" / "accounts.db",
         stats_db_path=tmp_path / "stats.db",
+        output_formats="",  # every route, so tests can reach any converter; test_offered_outputs covers the shortlist
     )
 
 
