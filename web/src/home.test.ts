@@ -52,9 +52,9 @@ describe('explainer on the How it works page', () => {
     const steps = [...about(renderHowPage()).querySelectorAll('ol.steps > li')];
     expect(steps.map(li => li.querySelector('.st-t')!.textContent)).toEqual(['Choose a file', 'Pick a format', 'Download']);
   });
-  it('lists the four reasons, including iPhone', () => {
+  it('lists the three reasons, including iPhone', () => {
     const a = about(renderHowPage());
-    expect([...a.querySelectorAll('.reasons strong')].map(t => t.textContent)).toEqual(['Free', 'Private', 'Many formats', 'Any device']);
+    expect([...a.querySelectorAll('.reasons strong')].map(t => t.textContent)).toEqual(['Free', 'Many formats', 'Any device']);
     expect(a.textContent).toContain('iPhone');
   });
   it('labels its headings for screen readers', () => {

@@ -9,7 +9,6 @@ const STEPS: [string, string][] = [
 ];
 const WHY: [string, string][] = [
   ['Free', 'No cost, no watermark, no daily limit.'],
-  ['Private', 'We delete your files after 1 hour.'],
   ['Many formats', 'Documents, images, audio and video.'],
   ['Any device', 'Computer, Android phone or iPhone.'],
 ];
