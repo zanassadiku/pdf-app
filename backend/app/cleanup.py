@@ -111,7 +111,7 @@ def run_forever(
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
     settings = get_settings()
-    run_forever(settings.data_dir, settings.job_ttl_seconds, max_keep_seconds=settings.user_job_ttl_seconds)
+    run_forever(settings.data_dir, settings.job_ttl_seconds, max_keep_seconds=settings.job_ttl_seconds)  # no job outlives the 1-hour TTL
 
 
 if __name__ == "__main__":

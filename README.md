@@ -1,6 +1,6 @@
 # Universal File Converter
 
-Free converter for documents, images, audio/video and spreadsheets. Files are deleted automatically after 1 hour (24 hours with an optional account). No account is needed.
+Free converter for documents, images, audio/video and spreadsheets. Files are deleted automatically after 1 hour. No account is needed.
 
 ## Run it
 
@@ -133,16 +133,7 @@ Everything below has to be done by the owner on a real phone. The emulator run (
 
 ## Accounts (optional)
 
-Nobody has to log in. Anonymous use is unchanged. People who sign up with an email and password (the **Log in** button in the header, or `#/signup`) get:
-
-| | Anonymous | Logged in |
-|---|---|---|
-| Max upload | 200 MB | 400 MB |
-| Jobs per minute | 30 (per IP) | 60 (per account) |
-| Files kept | 1 hour | 24 hours |
-| History | none | `#/account` lists your conversions with Download and Delete |
-
-Per-format converter caps still apply: the 400 MB cap raises the upload ceiling, not a format's own limit (for example documents are still capped at 100 MB).
+Nobody has to log in. Anonymous use is unchanged. People who sign up with an email and password (the **Log in** button in the header, or `#/signup`) get one thing: a history. `#/account` lists their conversions (kept 30 days) with Download and Delete. Everything else is the same for everyone: 200 MB uploads, 30 jobs a minute (per IP, or per account when logged in), files deleted after 1 hour.
 
 **Storage.** Accounts, sessions and history live in a SQLite file on the new `accounts` Docker volume. That volume holds the only copy, so back it up. The database runs in WAL mode, so stop `api` first (it is the only process that writes to it) to get a consistent copy:
 
@@ -152,13 +143,12 @@ docker run --rm -v pdf-app_accounts:/a -v "$PWD":/b alpine tar czf /b/accounts-b
 docker compose start api
 ```
 
-**Settings** (set in `.env` or the environment; `docker-compose.yml` passes them to api, worker and cleanup): `CONVERTER_USER_MAX_UPLOAD_MB` (400), `CONVERTER_USER_RATE_LIMIT_PER_MINUTE` (60), `CONVERTER_USER_JOB_TTL_SECONDS` (86400), `CONVERTER_COOKIE_SECURE` (`auto`, `true` or `false`; auto sets `Secure` only for https requests), `CONVERTER_SESSION_DAYS` (30). Raising `CONVERTER_USER_MAX_UPLOAD_MB` also needs `client_max_body_size` raised in `web/nginx.conf` (line 26, currently 419438592 = 400 MiB + overhead), otherwise nginx rejects the upload first; keep the two in sync.
+**Settings** (set in `.env` or the environment; `docker-compose.yml` passes them to api, worker and cleanup): `CONVERTER_COOKIE_SECURE` (`auto`, `true` or `false`; auto sets `Secure` only for https requests), `CONVERTER_SESSION_DAYS` (30). Raising `CONVERTER_MAX_UPLOAD_MB` also needs `client_max_body_size` raised in `web/nginx.conf` (line 26, currently 209723392 = 200 MiB + overhead), otherwise nginx rejects the upload first; keep the two in sync.
 
 **Honest limits.**
 
 - There is no password reset and no email check. Anyone can sign up with someone else's address.
 - Signup reveals whether an email is already registered (login does not).
-- Disk use grows: bigger uploads and 24-hour retention. nginx now buffers up to 400 MB per upload for everyone (the api rejects anonymous uploads over 200 MB only after they are buffered). `CONVERTER_MIN_FREE_DISK_MB` still protects the host.
 - A login belongs to one address. A new tunnel URL means logging in again.
 - Job links still work for anyone who has them, for as long as the files are kept.
 - One SQLite writer: fine for one `api` process, revisit before running several.

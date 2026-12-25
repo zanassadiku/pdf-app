@@ -63,11 +63,12 @@ def rate_limit(
 ) -> None:
     # NOTE: anonymous callers key on the TCP peer address. Behind nginx/a proxy every client shares the proxy's IP,
     # so X-Forwarded-For must be trusted (from the proxy only) before this is effective in production.
+    # Same limit for everyone; logged-in users are counted per account rather than per address.
+    limit = settings.rate_limit_per_minute
     if user is not None:
-        who, limit = f"user:{user.id}", settings.user_rate_limit_per_minute
+        who = f"user:{user.id}"
     else:
         who = _rate_key_for(request.client.host) if request.client else "unknown"
-        limit = settings.rate_limit_per_minute
     key = f"rate:{who}:{int(time.time() // 60)}"
     pipe = r.pipeline(transaction=True)
     pipe.incr(key)

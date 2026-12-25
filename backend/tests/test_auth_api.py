@@ -50,7 +50,7 @@ def test_me_when_logged_out_and_in(client):
     signup(client)
     me = client.get("/api/auth/me").json()
     assert me["user"]["email"] == "zana@example.com"
-    assert me["limits"] == {"max_upload_mb": 400, "retention_hours": 24, "rate_per_minute": 60}
+    assert me["limits"] == out["limits"]  # an account adds a history, not bigger limits
 
 
 def test_login_logout_roundtrip(client):

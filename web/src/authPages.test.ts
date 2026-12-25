@@ -156,13 +156,14 @@ describe('signup page', () => {
 });
 
 describe('account page', () => {
-  it('shows the limits and the history with a Download link only for finished jobs', async () => {
+  it('says an account adds only a history, and shows it with a Download link only for finished jobs', async () => {
     const d = deps({ fetchHistory: vi.fn(async () => [job(), job({ id: 'b'.repeat(32), name: 'b.csv', status: 'processing' }), job({ id: 'c'.repeat(32), name: 'c.csv', status: 'expired' })]) }, meIn);
     const root = renderAccountPage(d);
     await flush();
     expect(root.textContent).toContain('zana@example.com');
-    expect(root.textContent).toContain('400 MB');
-    expect(root.textContent).toContain('24 hours');
+    expect(root.textContent).toContain('Everything else is the same as without an account.');
+    expect(root.textContent).not.toContain('400 MB');
+    expect(root.textContent).not.toContain('24 hours');
     const rows = root.querySelectorAll('li.hist-row');
     expect(rows.length).toBe(3);
     expect(rows[0]!.querySelector('a[href="/api/jobs/' + 'a'.repeat(32) + '/download"]')).not.toBeNull();

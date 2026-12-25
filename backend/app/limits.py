@@ -23,6 +23,5 @@ class Limits:
 
 
 def limits_for(user: User | None, settings: Settings) -> Limits:
-    if user is None:
-        return Limits(settings.max_upload_mb, settings.rate_limit_per_minute, settings.job_ttl_seconds)
-    return Limits(settings.user_max_upload_mb, settings.user_rate_limit_per_minute, settings.user_job_ttl_seconds)
+    """The same for everyone: an account adds a history, not bigger files, a faster rate or longer storage."""
+    return Limits(settings.max_upload_mb, settings.rate_limit_per_minute, settings.job_ttl_seconds)

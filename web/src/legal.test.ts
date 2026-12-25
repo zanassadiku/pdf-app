@@ -23,7 +23,8 @@ describe('legal pages', () => {
 
   it('the privacy policy states the real retention times', () => {
     const text = renderLegalPage('privacy').textContent!;
-    expect(text).toContain('within 1 hour, or within 24 hours if you are logged in');
+    expect(text).toContain('deleted automatically within 1 hour.');
+    expect(text).not.toContain('24 hours');
     expect(text).toContain('up to 30 days');
     expect(text).toContain('removed after 30 days');
     expect(text).toContain('within a few minutes');

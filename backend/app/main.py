@@ -233,8 +233,6 @@ def create_job(
     limits = limits_for(user, settings)
 
     job_id, directory = jobs.allocate(settings)
-    if user is not None:
-        jobs.mark_keep_until(directory, time.time() + limits.ttl_seconds)
     staging = directory / "upload.tmp"
     try:
         size = 0

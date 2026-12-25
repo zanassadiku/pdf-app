@@ -17,7 +17,6 @@ def test_env_override(monkeypatch):
 
 def test_account_defaults():
     s = Settings()
-    assert (s.user_max_upload_mb, s.user_rate_limit_per_minute, s.user_job_ttl_seconds) == (400, 60, 86400)
-    assert s.user_max_upload_bytes == 400 * 1024 * 1024
+    assert not hasattr(s, "user_max_upload_mb")  # accounts add a history only, no bigger limits
     assert s.cookie_secure == "auto" and s.session_days == 30
     assert (s.login_max_failures, s.login_lock_seconds, s.auth_attempts_per_hour) == (5, 900, 20)

@@ -26,9 +26,6 @@ class Settings(BaseSettings):
     accounts_db_path: Path = Path("/accounts/accounts.db")
     cookie_secure: str = "auto"  # "auto" (secure iff the request is https), "true" or "false"
     session_days: int = 30
-    user_max_upload_mb: int = 400
-    user_rate_limit_per_minute: int = 60
-    user_job_ttl_seconds: int = 86400
     login_max_failures: int = 5
     login_lock_seconds: int = 900
     auth_attempts_per_hour: int = 20
@@ -53,10 +50,6 @@ class Settings(BaseSettings):
     @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024
-
-    @property
-    def user_max_upload_bytes(self) -> int:
-        return self.user_max_upload_mb * 1024 * 1024
 
 
 @lru_cache

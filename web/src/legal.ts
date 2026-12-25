@@ -7,7 +7,7 @@ export const LAST_UPDATED = '25 December 2026';
 
 type Section = [title: string, paragraphs: string[]];
 
-// Keep these in step with the backend: job_ttl_seconds (1 h), user_job_ttl_seconds (24 h), session_days (30),
+// Keep these in step with the backend: job_ttl_seconds (1 h, for everyone), session_days (30),
 // HISTORY_PRUNE_AFTER (30 days), and the per-minute rate-limit key (about a minute).
 const TERMS: Section[] = [
   ['Using Convertly', [
@@ -18,7 +18,7 @@ const TERMS: Section[] = [
     'Only upload files you own or are allowed to use. Do not upload anything illegal, harmful, or that contains malware.',
   ]],
   ['Limits', [
-    'There is no daily limit on conversions. Files have a maximum size, and a free account allows larger files.',
+    'There is no daily limit on conversions. Files have a maximum size, the same with or without an account.',
     'We may change these limits, for example to keep the service running smoothly for everyone.',
   ]],
   ['Accounts', [
@@ -44,7 +44,7 @@ const PRIVACY: Section[] = [
   ]],
   ['Files you upload', [
     'Files are used only to create your result. Nobody looks at them.',
-    'They are deleted automatically within 1 hour, or within 24 hours if you are logged in.',
+    'They are deleted automatically within 1 hour.',
   ]],
   ['Account (optional)', [
     'If you create an account we store your name, your email address and your password. The password is stored only as a secure hash, never as plain text.',

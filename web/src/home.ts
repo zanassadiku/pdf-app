@@ -9,7 +9,7 @@ const STEPS: [string, string][] = [
 ];
 const WHY: [string, string][] = [
   ['Free', 'No watermarks and no daily limit.'],
-  ['Private', 'Files are deleted automatically: within 1 hour, or 24 hours if you log in.'],
+  ['Private', 'Files are deleted automatically within 1 hour.'],
   ['Every format', 'Documents, images, audio, video, spreadsheets and ebooks.'],
   ['Works everywhere', 'On your computer, on Android with the app, and on iPhone in Safari (Share, then Add to Home Screen).'],
 ];
@@ -43,7 +43,7 @@ function about(loggedIn: boolean): HTMLElement {
     ? h('a', { class: 'btn ghost', href: hashFor({ name: 'account' }) }, 'Open my account')
     : h('a', { class: 'btn', href: hashFor({ name: 'signup' }) }, 'Create account');
   const account = h('div', { class: 'tcard acard perks' },
-    h('span', { class: 'tb' }, 'Log in to get a history of your conversions, bigger files (up to 400 MB), and your files kept for 24 hours.'),
+    h('span', { class: 'tb' }, 'Log in to keep a history of the files you convert.'),
     cta);
   return h('section', { class: 'about' },
     block('about-how', 'How it works', steps),

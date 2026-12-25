@@ -33,30 +33,28 @@ def test_anonymous_jobs_are_unchanged(client, settings, redis_client):
         assert conn.execute("SELECT COUNT(*) FROM job_history").fetchone()[0] == 0
 
 
-def test_logged_in_jobs_get_24h_a_marker_and_a_history_row(client, settings, redis_client):
+def test_logged_in_jobs_keep_the_same_hour_and_get_a_history_row(client, settings, redis_client):
     login(client)
     job_id = upload(client).json()["job_id"]
-    assert 86000 < redis_client.ttl(f"job:{job_id}") <= 86400
-    marker = float((settings.data_dir / job_id / ".keep_until").read_text())
-    assert abs(marker - (time.time() + 86400)) < 60
+    assert 3000 < redis_client.ttl(f"job:{job_id}") <= 3600
+    assert not (settings.data_dir / job_id / ".keep_until").exists()
     rows = accounts.list_history(settings.accounts_db_path, 1)
     assert [(r["id"], r["name"], r["kind"]) for r in rows] == [(job_id, "a.csv", "CSV to JSON")]
 
 
-def test_the_upload_cap_is_per_user(client, settings):
-    settings.max_upload_mb, settings.user_max_upload_mb = 1, 2
+def test_the_upload_cap_is_the_same_when_logged_in(client, settings):
+    settings.max_upload_mb = 1
     big = ("big.csv", b"a,b\n" + b"1,2\n" * 450_000, "text/csv")  # about 1.7 MB
     assert client.post("/api/jobs", files={"file": big}, data={"target": "json"}).status_code == 413
     login(client)
-    assert client.post("/api/jobs", files={"file": big}, data={"target": "json"}).status_code == 202
+    assert client.post("/api/jobs", files={"file": big}, data={"target": "json"}).status_code == 413
 
 
-def test_the_rate_limit_is_per_user(client, settings):
-    settings.rate_limit_per_minute, settings.user_rate_limit_per_minute = 1, 3
-    assert upload(client).status_code == 202
-    assert upload(client).status_code == 429
+def test_the_rate_limit_is_the_same_but_counted_per_account(client, settings):
+    settings.rate_limit_per_minute = 2
+    assert [upload(client).status_code for _ in range(3)] == [202, 202, 429]
     login(client)
-    assert [upload(client).status_code for _ in range(4)] == [202, 202, 202, 429]
+    assert [upload(client).status_code for _ in range(3)] == [202, 202, 429]
 
 
 def test_a_history_failure_never_fails_the_conversion(client, monkeypatch):
@@ -69,10 +67,8 @@ def test_a_history_failure_never_fails_the_conversion(client, monkeypatch):
     assert upload(client).status_code == 202
 
 
-def test_formats_report_the_callers_cap(client, settings):
-    settings.max_upload_mb, settings.user_max_upload_mb = 5, 9
+def test_formats_report_the_same_cap_logged_in(client, settings):
+    settings.max_upload_mb = 5
     anon = client.get("/api/formats").json()["max_mb"]
     login(client)
-    user = client.get("/api/formats").json()["max_mb"]
-    assert max(anon.values()) <= 5 and max(user.values()) >= max(anon.values())
-    assert any(user[k] > anon[k] for k in anon) or max(user.values()) == max(anon.values())
+    assert client.get("/api/formats").json()["max_mb"] == anon and max(anon.values()) <= 5

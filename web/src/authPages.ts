@@ -84,7 +84,7 @@ export function renderAuthPage(mode: 'login' | 'signup', d: AuthPageDeps): HTMLE
   return h('section', { class: 'tpage authpage' },
     backLink(),
     h('h1', { class: 'headline' }, signup ? 'Create your account' : 'Log in'),
-    h('p', { class: 'sub' }, signup ? 'Free. A history, bigger files and 24-hour downloads.' : 'Welcome back.'),
+    h('p', { class: 'sub' }, signup ? 'Free. Keeps a history of the files you convert.' : 'Welcome back.'),
     h('div', { class: 'panel authcard' }, form,
       h('p', { class: 'switch' }, signup ? 'Already have an account? ' : 'New here? ',
         h('a', { href: signup ? '#/login' : '#/signup' }, signup ? 'Log in' : 'Create an account'))));
@@ -186,13 +186,13 @@ export function renderAccountPage(d: AuthPageDeps): HTMLElement {
     h('p', { class: 'sub' }, me.user?.email ?? ''),
     h('section', { class: 'hist-box', 'aria-labelledby': 'hist-t' },
       h('div', { class: 'hist-head' }, h('h2', { class: 'subhead', id: 'hist-t' }, 'Your files'), count),
-      h('p', { class: 'note' }, `Everything you convert while logged in. Downloads are kept for ${me.limits.retention_hours} hours; this list keeps the last 30 days.`),
+      h('p', { class: 'note' }, 'Everything you convert while logged in. Downloads are deleted after 1 hour; this list keeps the last 30 days.'),
       status, list, empty),
     h('div', { class: 'acct-grid' },
       h('div', { class: 'panel authcard' }, h('h2', { class: 'subhead' }, 'Profile'), nameForm),
       h('div', { class: 'panel authcard' },
-        h('h2', { class: 'subhead' }, 'Your plan'),
-        h('p', {}, `Files up to ${me.limits.max_upload_mb} MB, ${me.limits.rate_per_minute} conversions a minute, downloads kept for ${me.limits.retention_hours} hours.`),
+        h('h2', { class: 'subhead' }, 'Your account'),
+        h('p', {}, 'Your account keeps a history of the files you convert. Everything else is the same as without an account.'),
         logoutBtn)),
     h('details', { class: 'danger' }, h('summary', {}, 'Delete account'), delForm));
   return page;
