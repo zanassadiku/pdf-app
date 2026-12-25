@@ -18,9 +18,9 @@ export function trackDepth(win: Window): void {
   win.addEventListener('hashchange', stamp);
 }
 
-/** "← Back": returns to the previous page on the site, or to the home page when the visitor came straight here. */
+/** "←" (named "Back" for screen readers): returns to the previous page on the site, or to the home page when the visitor came straight here. */
 export function backLink(win: Window = window): HTMLAnchorElement {
-  const a = h('a', { class: 'back', href: '#/' }, 'Back') as HTMLAnchorElement;
+  const a = h('a', { class: 'back', href: '#/', 'aria-label': 'Back', title: 'Back' }) as HTMLAnchorElement;
   wireBack(a, win);
   return a;
 }

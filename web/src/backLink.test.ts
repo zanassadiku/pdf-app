@@ -18,10 +18,11 @@ const click = (a: HTMLElement) => { const e = new MouseEvent('click', { cancelab
 describe('back link', () => {
   beforeEach(() => { document.body.replaceChildren(); });
 
-  it('is a link named Back that points home', () => {
+  it('is an arrow-only link named Back that points home', () => {
     const a = backLink(fakeWin().win);
     expect(a.tagName).toBe('A');
-    expect(a.textContent).toBe('Back');
+    expect(a.textContent).toBe('');
+    expect(a.getAttribute('aria-label')).toBe('Back');
     expect(a.getAttribute('href')).toBe('#/');
     expect(a.classList.contains('back')).toBe(true);
   });
