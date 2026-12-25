@@ -46,9 +46,9 @@ describe('appview focus and scroll', () => {
     expect(scrollTop).not.toHaveBeenCalled();
   });
 
-  it('moves focus to the heading and scrolls when navigating via a card', async () => {
+  it('moves focus to the heading and scrolls when navigating from a focused control on home', async () => {
     const v = setup(); go(v, { name: 'home' }); await loaded(v);
-    appEl.querySelector<HTMLAnchorElement>('a[href="#/t/merge"]')!.focus();
+    appEl.querySelector<HTMLButtonElement>('.hdrop button')!.focus();
     go(v, { name: 'tool', id: 'merge' });
     expect(focused()).toBe(h1());
     expect(h1()!.textContent).toBe('Merge PDF');

@@ -1,9 +1,10 @@
 export type Route =
   | { name: 'home' } | { name: 'convert' } | { name: 'tool'; id: string }
-  | { name: 'login' } | { name: 'signup' } | { name: 'account' } | { name: 'how' } | { name: 'notfound' };
+  | { name: 'login' } | { name: 'signup' } | { name: 'account' } | { name: 'how' }
+  | { name: 'terms' } | { name: 'privacy' } | { name: 'notfound' };
 
 const TOOL = /^#\/t\/([a-z0-9-]{1,40})$/;
-const PAGES: Record<string, Route> = { '#/convert': { name: 'convert' }, '#/how': { name: 'how' }, '#/login': { name: 'login' }, '#/signup': { name: 'signup' }, '#/account': { name: 'account' } };
+const PAGES: Record<string, Route> = { '#/convert': { name: 'convert' }, '#/how': { name: 'how' }, '#/terms': { name: 'terms' }, '#/privacy': { name: 'privacy' }, '#/login': { name: 'login' }, '#/signup': { name: 'signup' }, '#/account': { name: 'account' } };
 
 export function parseHash(hash: string): Route {
   if (hash === '' || hash === '#' || hash === '#/') return { name: 'home' };
@@ -20,6 +21,8 @@ export function hashFor(route: Route): string {
     case 'signup': return '#/signup';
     case 'account': return '#/account';
     case 'how': return '#/how';
+    case 'terms': return '#/terms';
+    case 'privacy': return '#/privacy';
     case 'tool': return `#/t/${route.id}`;
     default: return '#/';
   }

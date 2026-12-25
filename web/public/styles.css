@@ -399,6 +399,12 @@ button.fmt[aria-pressed="true"] {
 .foot-col a, .foot-brand p a { width: fit-content; color: var(--ink-2); text-decoration: none; background: linear-gradient(var(--berry), var(--berry)) 0 100% / 0 1px no-repeat; transition: color .25s ease, background-size .35s var(--ease); }
 .foot-col a:hover, .foot-col a:focus-visible, .foot-brand p a:hover, .foot-brand p a:focus-visible { color: var(--berry); background-size: 100% 1px; }
 .foot-base { margin: 2rem 0 0; padding-top: 1.1rem; border-top: 1px solid var(--rim); text-align: center; font-size: .78rem; text-wrap: balance; }
+.foot-base a { color: var(--ink-2); text-underline-offset: 3px; }
+.foot-base a:hover { color: var(--berry); }
+/* Terms & Conditions, Privacy Policy */
+.legal { max-width: 46rem; margin: 0 auto; }
+.legal-s { margin: 2.2rem 0 0; }
+.legal-s p { margin: .7rem 0 0; line-height: 1.7; color: var(--ink-2); }
 @media (max-width: 760px) { .foot-grid { grid-template-columns: 1fr 1fr; } .foot-brand { grid-column: 1 / -1; } }
 @media (prefers-reduced-motion: reduce) { .foot-col a, .foot-brand p a { transition: none; } }
 

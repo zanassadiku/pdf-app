@@ -1,0 +1,46 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { LAST_UPDATED, renderLegalPage } from './legal';
+import { hashFor, parseHash } from './router';
+
+describe('legal routes', () => {
+  it.each([['#/terms', 'terms'], ['#/privacy', 'privacy']] as const)('%s is its own page', (hash, name) => {
+    expect(parseHash(hash)).toEqual({ name });
+    expect(hashFor({ name })).toBe(hash);
+  });
+});
+
+describe('legal pages', () => {
+  it.each([['terms', 'Terms & Conditions'], ['privacy', 'Privacy Policy']] as const)('%s: one h1, the date, a back link, labelled sections', (page, title) => {
+    const el = renderLegalPage(page);
+    expect([...el.querySelectorAll('h1')].map(x => x.textContent)).toEqual([title]);
+    expect(el.textContent).toContain(`Last updated: ${LAST_UPDATED}`);
+    expect(el.querySelector('a.back')).not.toBeNull();
+    const sections = [...el.querySelectorAll<HTMLElement>('section.legal-s')];
+    expect(sections.length).toBeGreaterThan(4);
+    for (const s of sections) expect(s.querySelector(`#${s.getAttribute('aria-labelledby')}`)?.tagName).toBe('H2');
+  });
+
+  it('the privacy policy states the real retention times', () => {
+    const text = renderLegalPage('privacy').textContent!;
+    expect(text).toContain('within 1 hour, or within 24 hours if you are logged in');
+    expect(text).toContain('up to 30 days');
+    expect(text).toContain('removed after 30 days');
+    expect(text).toContain('within 2 days');
+    expect(text).toContain('delete your account');
+  });
+
+  it('the terms mention the free daily limit and account deletion', () => {
+    const text = renderLegalPage('terms').textContent!;
+    expect(text).toContain('5 free conversions a day');
+    expect(text).toContain('delete your account at any time');
+  });
+});
+
+describe('footer', () => {
+  const doc = new DOMParser().parseFromString(readFileSync('public/index.html', 'utf8'), 'text/html');
+  it('links to Terms & Conditions and Privacy Policy', () => {
+    const links = [...doc.querySelectorAll<HTMLAnchorElement>('.foot-base a')].map(a => [a.textContent, a.getAttribute('href')]);
+    expect(links).toEqual([['Terms & Conditions', '#/terms'], ['Privacy Policy', '#/privacy']]);
+  });
+});

@@ -3,6 +3,7 @@ import { renderAccountPage, renderAuthPage, type AuthPageDeps } from './authPage
 import { h } from './dom';
 import { focusHeading, focusNeedsRestore } from './focus';
 import { renderHome, renderHowPage, type HomeDeps } from './home';
+import { renderLegalPage } from './legal';
 import { rememberReturn } from './returnTo';
 import { hashFor, type Route } from './router';
 import type { ToolsCatalog } from './tools-types';
@@ -56,7 +57,7 @@ export function createAppView(d: AppViewDeps) {
 
   function build(): void {
     if (route.name === 'home') {
-      appView.append(renderHome(catalog, state, retry, d.home));
+      appView.append(renderHome(d.home));
       if (d.fetchStats) appView.append(renderStatsBand(loadStats, { animate: !statsSeen, poll: d.fetchStats }));
     } else if (route.name === 'tool') {
       const id = route.id;
@@ -82,6 +83,9 @@ export function createAppView(d: AppViewDeps) {
     } else if (route.name === 'how') {
       appView.append(renderHowPage(!!d.auth.me.user));
       doc.title = 'How it works · Convertly';
+    } else if (route.name === 'terms' || route.name === 'privacy') {
+      appView.append(renderLegalPage(route.name));
+      doc.title = `${route.name === 'terms' ? 'Terms & Conditions' : 'Privacy Policy'} · Convertly`;
     } else if (route.name === 'notfound') {
       appView.append(h('section', { class: 'tpage' }, homeLink(), h('h1', { class: 'headline' }, 'Page not found'), h('p', { class: 'sub' }, "That page doesn't exist.")));
     }
