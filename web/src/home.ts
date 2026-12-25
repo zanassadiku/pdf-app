@@ -3,15 +3,15 @@ import { h } from './dom';
 import { hashFor } from './router';
 
 const STEPS: [string, string][] = [
-  ['Drop your file', 'Drag it in or tap to choose. Nothing to install.'],
-  ['Pick a format', 'PDF, Word, JPG, MP3, MP4 and many more.'],
-  ['Download the result', 'Ready in seconds, then deleted from the server.'],
+  ['Choose a file', 'Drag it here, or tap to pick one.'],
+  ['Pick a format', 'For example PDF, Word, JPG or MP3.'],
+  ['Download', 'Your new file is ready in seconds.'],
 ];
 const WHY: [string, string][] = [
-  ['Free', 'No watermarks and no daily limit.'],
-  ['Private', 'Files are deleted automatically within 1 hour.'],
-  ['Every format', 'Documents, images, audio, video, spreadsheets and ebooks.'],
-  ['Works everywhere', 'On your computer, on Android with the app, and on iPhone in Safari (Share, then Add to Home Screen).'],
+  ['Free', 'No cost, no watermark, no daily limit.'],
+  ['Private', 'We delete your files after 1 hour.'],
+  ['Many formats', 'Documents, images, audio and video.'],
+  ['Any device', 'Computer, Android phone or iPhone.'],
 ];
 
 const block = (id: string, title: string, ...body: HTMLElement[]) =>
@@ -22,7 +22,7 @@ export function renderHowPage(loggedIn: boolean): HTMLElement {
   return h('div', { class: 'home how' }, backLink(),
     h('section', { class: 'hero' },
       h('h1', { class: 'headline' }, 'How ', h('em', {}, 'Convertly'), ' works'),
-      h('p', { class: 'sub' }, 'A free, private converter for every kind of file. Here is what it does and how to use it.')),
+      h('p', { class: 'sub' }, 'Change a file into the format you need, in three easy steps.')),
     about(loggedIn),
     h('p', { class: 'how-back' }, h('a', { class: 'btn ghost', href: hashFor({ name: 'convert' }) }, 'Start converting')));
 }
@@ -43,7 +43,7 @@ function about(loggedIn: boolean): HTMLElement {
     ? h('a', { class: 'btn ghost', href: hashFor({ name: 'account' }) }, 'Open my account')
     : h('a', { class: 'btn', href: hashFor({ name: 'signup' }) }, 'Create account');
   const account = h('div', { class: 'tcard acard perks' },
-    h('span', { class: 'tb' }, 'Log in to keep a history of the files you convert.'),
+    h('span', { class: 'tb' }, 'Log in to see a list of the files you converted.'),
     cta);
   return h('section', { class: 'about' },
     block('about-how', 'How it works', steps),

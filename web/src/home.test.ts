@@ -50,12 +50,12 @@ describe('explainer on the How it works page', () => {
   const about = (el: HTMLElement) => el.querySelector('section.about')!;
   it('explains how it works in three ordered steps', () => {
     const steps = [...about(renderHowPage(false)).querySelectorAll('ol.steps > li')];
-    expect(steps.map(li => li.querySelector('.st-t')!.textContent)).toEqual(['Drop your file', 'Pick a format', 'Download the result']);
+    expect(steps.map(li => li.querySelector('.st-t')!.textContent)).toEqual(['Choose a file', 'Pick a format', 'Download']);
   });
-  it('lists the four reasons, including iPhone via Safari', () => {
+  it('lists the four reasons, including iPhone', () => {
     const a = about(renderHowPage(false));
-    expect([...a.querySelectorAll('.why .tt')].map(t => t.textContent)).toEqual(['Free', 'Private', 'Every format', 'Works everywhere']);
-    expect(a.textContent).toContain('Add to Home Screen');
+    expect([...a.querySelectorAll('.why .tt')].map(t => t.textContent)).toEqual(['Free', 'Private', 'Many formats', 'Any device']);
+    expect(a.textContent).toContain('iPhone');
   });
   it('labels its headings for screen readers', () => {
     const a = about(renderHowPage(false));
