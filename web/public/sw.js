@@ -1,4 +1,4 @@
-const CACHE = 'shell-v14';
+const CACHE = 'shell-v15';
 const SHELL = ['/', '/styles.css', '/app.js', '/theme-init.js', '/manifest.webmanifest', '/icon.svg', '/grain.svg'];
 
 self.addEventListener('install', event => {
