@@ -100,6 +100,6 @@ export function renderHome(deps: HomeDeps = {}): HTMLElement {
   return h('div', { class: 'home' },
     h('section', { class: 'hero' },
       h('h1', { class: 'headline' }, 'Every file, ', h('em', {}, 'converted'), '.'),
-      h('p', { class: 'sub' }, 'Documents, images, audio, video and spreadsheets. Free, private, right in your browser.')),
+      h('p', { class: 'sub' }, 'Documents, images, audio, video and more. Free and private.')),
     uploadCard(deps.onFiles));
 }

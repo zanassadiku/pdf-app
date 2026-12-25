@@ -101,7 +101,7 @@ main { flex: 1; padding-block: 1.5rem 2.5rem; }
   animation: rise .9s var(--ease) .16s backwards;
 }
 .headline em { font-style: normal; color: var(--berry); }
-.sub { max-width: 34rem; margin: 1.2rem auto 0; color: var(--ink-2); font-size: clamp(1rem, 2.4vw, 1.12rem); animation: rise .9s var(--ease) .26s backwards; }
+.sub { max-width: 34rem; margin: 1.2rem auto 0; text-wrap: balance; color: var(--ink-2); font-size: clamp(1rem, 2.4vw, 1.12rem); animation: rise .9s var(--ease) .26s backwards; }
 
 
 /* ---------- Header: sticky glass bar, living logo ---------- */
